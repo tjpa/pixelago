@@ -100,7 +100,7 @@ documentation.
 ## Getting help
 
 - **Something failed?** The message on the canvas says which node and why. **Help > Report a problem…** shows you a
-  full report, and sends it only if you press Send. It contains no pictures or prompts.
+  full report, and sends it only if you press Send Report. It contains no pictures or prompts.
 - **Found a bug, or have an idea?** [Open an issue](https://github.com/tjpa/pixelago/issues).
 
 ## Building it yourself

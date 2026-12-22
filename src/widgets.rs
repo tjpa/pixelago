@@ -57,6 +57,8 @@ pub struct Out {
     pub changed: bool,
     /// a folder whose file list it needs
     pub want_files: Option<String>,
+    /// a picture is to be chosen from this computer for it
+    pub choose: bool,
 }
 
 /// A drop-down's value in `color` (else the widget's), at most `width` wide: cut short with an ellipsis where it is cut
@@ -775,6 +777,15 @@ pub fn value_widget(
             let missing = list.is_some_and(|l| !t.is_empty() && !l.contains(t));
             let color = missing.then(crate::theme::err_text);
             let r = choice_box(ui, id, width, shown, color, Some(320.0), |ui, least| {
+                // (the list is what the engine has; a picture on this computer is chosen in the system's dialog)
+                if u.image {
+                    let row = crate::theme::selectable(false, "Choose from this computer…");
+                    if ui.add(row.min_size(egui::vec2(least, 0.0))).clicked() {
+                        out.choose = true;
+                        ui.close();
+                    }
+                    ui.separator();
+                }
                 match list {
                     Some(l) if !l.is_empty() => {
                         // a row: a file in a subfolder shows its path under the folder, a model's family after its
@@ -853,7 +864,7 @@ pub fn value_widget(
                     }
                     Some(_) => {
                         ui.weak(if u.image {
-                            "No images yet: drop a picture on the node."
+                            "No pictures in the engine's input folder yet."
                         } else {
                             "No files in this folder."
                         });

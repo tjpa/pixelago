@@ -29,6 +29,8 @@ struct Props<'a> {
     expand: std::cell::RefCell<Option<String>>,
     /// the node a wire comes from, clicked in the list of inputs: to go to
     go: std::cell::Cell<Option<u32>>,
+    /// a picture is to be chosen from this computer
+    choose: std::cell::Cell<bool>,
 }
 
 impl App {
@@ -93,6 +95,7 @@ impl App {
             ran_seeds: &tab.canvas.ran_seeds,
             expand: Default::default(),
             go: Default::default(),
+            choose: Default::default(),
         };
         let want_files = &mut self.shared.want_files;
         let mut want = None;
@@ -118,6 +121,10 @@ impl App {
         });
         if let Some(input) = p.expand.take() {
             self.shared.expand = Some((id, input));
+        }
+        if p.choose.take() {
+            self.shared.choose = Some(id);
+            ui.ctx().request_repaint();
         }
         if let Some(from) = p.go.take() {
             tab.canvas.show_node(&tab.graph, &self.cat, from);
@@ -499,6 +506,9 @@ impl Props<'_> {
                 8,
                 None,
             );
+            if out.choose {
+                self.choose.set(true);
+            }
             if out.want_files.is_some() {
                 *want = out.want_files;
             }

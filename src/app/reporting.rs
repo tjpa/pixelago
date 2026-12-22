@@ -1,5 +1,5 @@
-//! The "Send a report" window (native): opened from the failure card, it shows the whole report as it would be sent,
-//! takes an optional note, and sends it only on Send (`report`). After sending it shows the report's id.
+//! The "Report a problem" window (native): opened from the failure card or the Help menu, it asks what happened, shows
+//! all else the report holds, and sends it only on Send Report (`report`). After sending it shows the report's id.
 
 use egui::{RichText, vec2};
 use serde_json::Value;
@@ -58,7 +58,14 @@ impl App {
             vram_total: self.system.as_ref().and_then(|s| s.vram_total),
             ram_total: self.system.as_ref().map(|s| s.ram_total),
             cuda,
-            failure_title: f.map(|f| f.title.clone()).unwrap_or_default(),
+            // (a node by its type: the name it was given is the person's own words)
+            failure_title: f
+                .map(|f| {
+                    f.node
+                        .as_ref()
+                        .map_or_else(|| f.title.clone(), |k| format!("{k} failed"))
+                })
+                .unwrap_or_default(),
             failure_error: f.map(|f| f.error.clone()).unwrap_or_default(),
             failure_node: f.and_then(|f| f.node.clone()),
             engine_ended: f.is_some_and(|f| f.ended),
@@ -84,7 +91,7 @@ impl App {
         });
     }
 
-    /// The window: the report as it would be sent, a note, Send; then its id.
+    /// The window: a note, the rest of the report as it would be sent, Send Report; then its id.
     pub(super) fn report_window(&mut self, ctx: &egui::Context) {
         let Some(d) = &mut self.report else { return };
         if let Some(r) = d.sending.as_ref().and_then(Send::poll) {
@@ -100,8 +107,8 @@ impl App {
         // sized by its parts made each other taller with every frame drawn
         let screen = ctx.content_rect().size();
         let width = (screen.x - 48.0).clamp(280.0, 620.0);
-        let preview = (screen.y - 340.0).clamp(80.0, 320.0);
-        let shown = egui::Window::new("Send a report")
+        let preview = (screen.y - 400.0).clamp(60.0, 240.0);
+        let shown = egui::Window::new("Report a problem")
             .id(egui::Id::new(WINDOW))
             .open(&mut open)
             .collapsible(false)
@@ -110,50 +117,58 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(width);
                 let small = |ui: &mut egui::Ui, t: &str, c| ui.add(egui::Label::new(RichText::new(t).color(c).size(12.0)).wrap());
-                match &d.result {
-                    Some(Ok(id)) => {
-                        ui.label(RichText::new("Sent. Thank you.").font(theme::semibold(13.5)).color(theme::text()));
-                        ui.add_space(4.0);
-                        small(ui, &format!("Its id is {id}: quote it if you write about this failure."), theme::text_body());
-                        ui.add_space(10.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Copy Id").clicked() {
-                                ui.ctx().copy_text(id.clone());
-                            }
-                            close = ui.add(theme::primary("Close")).clicked();
-                        });
-                        return;
-                    }
-                    Some(Err(e)) => {
-                        small(ui, &format!("The report was not sent: {e}."), theme::err_text());
-                        ui.add_space(6.0);
-                    }
-                    None => {}
+                let head = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).font(theme::semibold(12.5)).color(theme::text()));
+                if let Some(Ok(id)) = &d.result {
+                    head(ui, "Report sent. Thank you.");
+                    ui.add_space(4.0);
+                    small(ui, &format!("Your reference is {id}. Mention it if you contact us about this problem."), theme::text_body());
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Copy Reference").clicked() {
+                            ui.ctx().copy_text(id.clone());
+                        }
+                        close = ui.add(theme::primary("Close")).clicked();
+                    });
+                    return;
                 }
+                if let Some(Err(e)) = &d.result {
+                    small(ui, &format!("The report wasn't sent: {e}."), theme::err_text());
+                    ui.add_space(8.0);
+                }
+                head(ui, "What happened?");
+                ui.add_space(2.0);
+                // (a long note scrolls in its three rows)
+                egui::ScrollArea::vertical().id_salt("note").auto_shrink(false).max_height(62.0).show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut d.note)
+                            .margin(crate::theme::FIELD_MARGIN)
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("What you were doing, and what went wrong (optional)"),
+                    );
+                });
+                ui.add_space(10.0);
+                head(ui, "Sent with your report");
                 small(
                     ui,
-                    "This is everything the report holds. It goes to pixelago.com and is kept for 90 days. It has no images, prompts, model file names or IP addresses; paths in your home folder show as ~.",
+                    "Details of your computer, the workflow's node types and the engine's recent messages, to help us find the cause. Your pictures, prompts and model file names are left out.",
                     theme::text_body(),
                 );
-                ui.add_space(8.0);
+                ui.add_space(6.0);
                 egui::Frame::NONE.fill(theme::field()).corner_radius(6).inner_margin(8).show(ui, |ui| {
                     egui::ScrollArea::both().id_salt("report").max_height(preview).auto_shrink([false, true]).show(ui, |ui| {
                         ui.add(egui::Label::new(RichText::new(&d.preview).font(theme::mono(11.5)).color(theme::text_body())).selectable(true).extend());
                     });
                 });
                 ui.add_space(8.0);
-                small(ui, "A note, if you like: what you were doing, or anything unusual. It is sent as you write it.", theme::muted());
-                // (a long note scrolls in its three rows)
-                egui::ScrollArea::vertical().id_salt("note").auto_shrink(false).max_height(62.0).show(ui, |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut d.note).margin(crate::theme::FIELD_MARGIN).desired_rows(3).desired_width(f32::INFINITY).hint_text("Optional"));
-                });
+                small(ui, "Reports go to pixelago.com and are kept for 90 days.", theme::muted());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if d.sending.is_some() {
                         ui.add(egui::Spinner::new());
                         ui.label(RichText::new("Sending…").color(theme::muted()));
                     } else {
-                        send = ui.add(theme::primary(if d.result.is_some() { "Send Again" } else { "Send" })).clicked();
+                        send = ui.add(theme::primary(if d.result.is_some() { "Try Again" } else { "Send Report" })).clicked();
                         close = ui.add(theme::ghost("Cancel")).clicked();
                     }
                 });

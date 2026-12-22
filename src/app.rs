@@ -872,6 +872,10 @@ impl App {
             if t.canvas.show(ui, &mut t.graph, &self.cat, &mut self.shared) {
                 self.sync_json();
             }
+            // a picture to choose for a node (its button, its drop-down, or the Node tab's)
+            if let Some(id) = self.shared.choose.take() {
+                self.choose_image(ui.ctx(), (self.here(), id));
+            }
             // the minimap's button under it: one setting for every tab, kept
             if std::mem::take(&mut self.tab_mut().canvas.toggle_minimap) {
                 self.shell.settings.minimap = !self.shell.settings.minimap;

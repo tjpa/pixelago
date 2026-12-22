@@ -158,7 +158,7 @@ impl Canvas {
         self.node_values(&k, g, n, t, lay, problems);
         self.node_outputs(&k, n.id, t, lay, sh, sockets);
         self.field_sockets(ui, &k, n, t, lay, sh, sockets);
-        self.node_contents(&k, n, lay);
+        self.node_contents(&k, n, t, lay);
         self.node_frame(&k, n, problems, sel);
         for &(sp, fill, ring) in sockets.iter() {
             match ring {
@@ -660,10 +660,12 @@ impl Canvas {
     }
 
     /// What the node shows under its rows: its text, else its picture.
-    fn node_contents(&self, k: &Look, n: &ENode, lay: &NodeLayout) {
+    fn node_contents(&self, k: &Look, n: &ENode, t: &NodeTypeSpec, lay: &NodeLayout) {
+        let lacks = self.lacks_picture(n, Some(t));
         let Look {
             ref painter,
             z,
+            text,
             nr,
             collapsed,
             ..
@@ -673,15 +675,29 @@ impl Canvas {
             painter.rect_filled(tr, 3.0 * z, theme::canvas().gamma_multiply(0.5));
             // (from the zoom the widgets show at, the text is a widget there, scrolling: see `shown_text`)
             if z < super::WIDGET_ZOOM
-                && let Some(text) = self.texts.get(&n.id)
+                && let Some(said) = self.texts.get(&n.id)
             {
                 let font = FontId::proportional(11.5 * z);
                 let wrap = shown_wrap(tr, z, painter.ctx().global_style().spacing.scroll.allocated_width());
-                let job = egui::text::LayoutJob::simple(text.clone(), font, theme::text(), wrap);
+                let job = egui::text::LayoutJob::simple(said.clone(), font, theme::text(), wrap);
                 let g = crate::steady::layout(painter.ctx(), job, z);
                 painter
                     .with_clip_rect(tr.shrink(2.0 * z))
                     .galley(tr.min + vec2(4.0 * z, 4.0 * z), g, theme::text());
+            }
+        }
+        // where its picture will be: the box a picture is dropped in, its button (a widget) over it
+        if lacks {
+            let r = shown_rect(nr, lay, z);
+            painter.rect_filled(r, 3.0 * z, theme::canvas().gamma_multiply(0.5));
+            if text {
+                painter.text(
+                    r.center() + vec2(0.0, 16.0 * z),
+                    Align2::CENTER_CENTER,
+                    "or drop one here",
+                    FontId::proportional(10.5 * z),
+                    theme::faint(),
+                );
             }
         }
         if let Some(p) = self.pictures.get(&n.id).filter(|_| !collapsed) {

@@ -137,7 +137,7 @@ impl Send {
                     .build()
                     .header("Content-Type", "application/json")
                     .send(body.as_bytes())
-                    .map_err(|e| format!("it could not be sent ({e})"))?;
+                    .map_err(|e| format!("pixelago.com could not be reached ({e})"))?;
                 let status = resp.status().as_u16();
                 let v: Value = resp
                     .body_mut()
@@ -151,8 +151,8 @@ impl Send {
                     v.get("error").and_then(Value::as_str),
                 ) {
                     (201, Some(id), _) => Ok(id.to_string()),
-                    (_, _, Some(e)) => Err(format!("it was refused ({e})")),
-                    _ => Err(format!("it was refused (HTTP {status})")),
+                    (_, _, Some(e)) => Err(format!("pixelago.com did not take it ({e})")),
+                    _ => Err(format!("pixelago.com did not take it (HTTP {status})")),
                 }
             })();
             *r.lock().unwrap() = Some(got);
