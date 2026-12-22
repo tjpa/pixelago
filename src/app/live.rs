@@ -211,18 +211,9 @@ impl App {
             t.canvas.progress.clear();
             t.canvas.times.clear();
         }
-        self.tab_mut().canvas.problems.clear();
-        self.tab_mut().canvas.graph_problems.clear();
-        for p in &self.live.problems {
-            match p.node {
-                Some(n) => self.tabs[self.cur]
-                    .canvas
-                    .problems
-                    .entry(n)
-                    .or_default()
-                    .push((p.input.clone(), p.message.clone())),
-                None => self.tabs[self.cur].canvas.graph_problems.push(p.message.clone()),
-            }
-        }
+        let problems = std::mem::take(&mut self.live.problems);
+        self.mark_problems(&problems);
+        self.live.problems = problems;
+        self.follow_fixes();
     }
 }

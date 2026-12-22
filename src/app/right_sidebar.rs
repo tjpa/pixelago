@@ -202,25 +202,19 @@ impl App {
                 self.paint_mask(id);
             }
         }
-        // a Load image node: pick its image from anywhere on disk (natively; in the browser, drop it)
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let load = self.tab().canvas.selected.len() == 1
-                && self
-                    .tab()
-                    .canvas
-                    .selected
-                    .iter()
-                    .all(|id| self.tab().graph.node(*id).is_some_and(|n| n.kind == "LoadImage"));
-            if load {
-                ui.add_space(8.0);
-                if ui
-                    .add_enabled(self.connected, egui::Button::new("Choose file…"))
-                    .on_hover_text("Upload a picture from anywhere on disk to the input folder for this node")
-                    .clicked()
-                {
-                    self.choose_image(ctx);
-                }
+        // a Load image node: pick its image from anywhere on disk
+        let one = (self.tab().canvas.selected.len() == 1)
+            .then(|| self.tab().canvas.selected.iter().next().copied())
+            .flatten()
+            .filter(|id| self.tab().graph.node(*id).is_some_and(|n| n.kind == "LoadImage"));
+        if let Some(id) = one {
+            ui.add_space(8.0);
+            if ui
+                .add_enabled(self.connected, egui::Button::new("Choose Picture…"))
+                .on_hover_text("Upload a picture from anywhere on disk to the input folder for this node")
+                .clicked()
+            {
+                self.choose_image(ctx, (self.here(), id));
             }
         }
     }

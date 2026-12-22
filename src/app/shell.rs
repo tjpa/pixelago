@@ -389,10 +389,9 @@ impl App {
                 title: "The engine stopped".into(),
                 error: why.clone(),
                 reason: why,
-                hint: None,
                 ended: true,
-                node: None,
                 report: true,
+                ..Default::default()
             });
         }
         if let Some(t) = self.shell.retry_at {
@@ -478,27 +477,46 @@ impl App {
         }
     }
 
-    /// Chooses an image for the selected Load image node and uploads it.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn choose_image(&mut self, ctx: &egui::Context) {
+    /// Chooses a picture for the Load image node `at` (its tab, its number) and uploads it. In the browser the dialog
+    /// answers later: `browser_files` takes what comes.
+    pub(super) fn choose_image(&mut self, ctx: &egui::Context, at: (u64, u32)) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let accept: Vec<String> = crate::picture::EXTENSIONS.iter().map(|e| format!(".{e}")).collect();
+            self.files.pick_upload = None;
+            self.files.pick_image = Some(at);
+            crate::webfile::pick(ctx, &accept.join(","));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Choose an image")
-            .add_filter("Image", &crate::picture::EXTENSIONS)
+            .set_title("Choose a picture")
+            .add_filter("Pictures", &crate::picture::EXTENSIONS)
             .pick_file()
         {
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
-            match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| {
-                crate::picture::decode(&b)
-                    .map(|i| (b, i))
-                    .ok_or_else(|| format!("not a {}", crate::picture::KINDS))
-            }) {
-                Ok((bytes, img)) => self.upload_image(ctx, &name, bytes, img, None),
-                Err(e) => self.set_status(&format!("Cannot use {}: {e}", path.display()), true),
+            match std::fs::read(&path) {
+                Ok(bytes) => self.take_image(ctx, at, &name, bytes),
+                Err(e) => self.set_status(&format!("Cannot read {}: {e}", path.display()), true),
             }
         }
+    }
+
+    /// The picture file `name` chosen for the Load image node `at`: uploaded for it, if it is a picture and the node is
+    /// still there.
+    pub(super) fn take_image(&mut self, ctx: &egui::Context, at: (u64, u32), name: &str, bytes: Vec<u8>) {
+        if !self.is_there(at) {
+            return;
+        }
+        let Some(img) = crate::picture::decode(&bytes) else {
+            self.set_status(&format!("{name} is not a {}.", crate::picture::KINDS), true);
+            return;
+        };
+        let rgba = img.to_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        self.upload_to(ctx, at.0, at.1, name, bytes, size, rgba.as_raw());
     }
 
     /// Opens a graph (.json) or a picture from the machine the browser runs on, as if dropped on the
@@ -509,8 +527,9 @@ impl App {
             .chain(crate::picture::EXTENSIONS.iter().map(|e| format!(".{e}")))
             .collect::<Vec<_>>()
             .join(",");
-        // (a file chosen opens; it is not one for Inputs)
+        // (a file chosen opens; it is not one for Inputs, or for a node)
         self.files.pick_upload = None;
+        self.files.pick_image = None;
         crate::webfile::pick(ctx, &accept);
     }
 
@@ -527,15 +546,18 @@ impl App {
     }
 
     /// What the browser's file dialogs came to since the last frame: a file chosen opens as one dropped on the
-    /// window does (or, chosen for Inputs, is uploaded there); a graph written, or not, is said.
+    /// window does (or, chosen for Inputs or a Load image node, is uploaded there); a graph written, or not, is said.
     #[cfg(target_arch = "wasm32")]
     pub(super) fn browser_files(&mut self, ctx: &egui::Context) {
         for d in crate::webfile::take() {
             match d {
-                crate::webfile::Done::File { name, bytes } => match self.files.pick_upload.take() {
-                    Some((_, to)) => self.upload_input(&name, bytes, &to),
-                    None => self.open_file(ctx, &name, bytes, None),
-                },
+                crate::webfile::Done::File { name, bytes } => {
+                    match (self.files.pick_image.take(), self.files.pick_upload.take()) {
+                        (Some(at), _) => self.take_image(ctx, at, &name, bytes),
+                        (None, Some((_, to))) => self.upload_input(&name, bytes, &to),
+                        (None, None) => self.open_file(ctx, &name, bytes, None),
+                    }
+                }
                 crate::webfile::Done::Blobs(picked) => match self.files.pick_upload.take() {
                     Some((root, to)) => self.upload_blobs(&root, &to, picked),
                     None => picked.iter().for_each(|p| crate::webfile::forget(p.handle)),

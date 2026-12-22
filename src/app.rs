@@ -22,12 +22,14 @@ mod messages;
 mod models;
 mod monitor;
 mod prefs;
+mod problems;
 mod properties;
 mod queue;
 #[cfg(not(target_arch = "wasm32"))]
 mod reporting;
 mod resolve;
 mod right_sidebar;
+mod run_errors;
 mod run_modes;
 mod selbar;
 #[cfg(not(target_arch = "wasm32"))]

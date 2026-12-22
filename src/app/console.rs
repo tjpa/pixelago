@@ -45,6 +45,7 @@ pub struct Console {
 
 /// A failed run, or an engine that stopped, as the card over the canvas says it.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[derive(Default)]
 pub struct Failure {
     pub title: String,
     pub reason: String,
@@ -54,31 +55,27 @@ pub struct Failure {
     /// the error as the engine or app put it, and the type of the node it failed in (for a report)
     pub error: String,
     pub node: Option<String>,
+    /// the node it is about, and its tab (the card offers to go to it)
+    pub at: Option<(u64, u32)>,
+    /// the Load image node that lacks a picture, and its tab (the card offers to choose one)
+    pub picture: Option<(u64, u32)>,
+    /// problems to fix in this tab's workflow: the card follows them, and goes once they are fixed
+    pub to_fix: Option<u64>,
     /// a fault worth a report (a run or the engine; not a file that is no workflow): the card offers Send Report…
     pub report: bool,
 }
 
 impl Failure {
-    /// `error` from the engine, in plainer words where its `code` (protocol 20) is one the app has words for.
+    /// `error` from the engine, in plainer words where the app knows it (`run_errors`).
     pub fn of(title: String, error: &str, code: Option<&str>) -> Failure {
-        let (reason, hint) = if code == Some(pixelago_protocol::code::OUT_OF_MEMORY) {
-            (
-                "The GPU ran out of memory.".to_string(),
-                Some(
-                    "Close other programs that use the GPU, then run again. If it keeps happening, these models need more GPU memory than this card has free.",
-                ),
-            )
-        } else {
-            (error.to_string(), None)
-        };
+        let w = super::run_errors::in_words(error, code);
         Failure {
             title,
-            reason,
-            hint,
-            ended: false,
+            reason: w.reason,
+            hint: w.hint,
             error: error.to_string(),
-            node: None,
-            report: true,
+            report: w.report,
+            ..Default::default()
         }
     }
 
@@ -93,11 +90,8 @@ impl Failure {
                 "This isn't a Pixelago workflow. Pixelago opens workflows and pictures it saved."
             }
             .into(),
-            hint: None,
-            ended: false,
             error: error.to_string(),
-            node: None,
-            report: false,
+            ..Default::default()
         }
     }
 }
@@ -438,6 +432,10 @@ impl App {
         let w = 520.0_f32.min(canvas.width() - 32.0);
         let at = pos2((canvas.center().x - w / 2.0).round(), below + 10.0);
         let (mut dismiss, mut console) = (false, false);
+        let node = f.at.filter(|at| self.is_there(*at));
+        let mut go = false;
+        let picture = f.picture.filter(|at| self.connected && self.is_there(*at));
+        let mut choose = false;
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut report = false;
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
@@ -479,7 +477,14 @@ impl App {
                             if f.ended && ui.add(theme::primary("Restart Engine")).clicked() {
                                 restart = true;
                             }
-                            if !self.console.open && ui.button("Show Console").clicked() {
+                            if picture.is_some() && ui.add(theme::primary("Choose Picture…")).clicked() {
+                                choose = true;
+                            }
+                            if node.is_some() && ui.button("Show Node").clicked() {
+                                go = true;
+                            }
+                            // (the console says no more of what is to fix in the workflow)
+                            if !self.console.open && f.to_fix.is_none() && ui.button("Show Console").clicked() {
                                 console = true;
                             }
                             #[cfg(not(target_arch = "wasm32"))]
@@ -499,6 +504,12 @@ impl App {
                         });
                     });
             });
+        if choose && let Some(at) = picture {
+            self.choose_image(ctx, at);
+        }
+        if go && let Some(node) = node {
+            self.go_to(node);
+        }
         if console {
             self.console.open = true;
             self.console.unseen = 0;
@@ -595,8 +606,7 @@ mod tests {
         assert_eq!(f.reason, "The GPU ran out of memory.");
         assert!(f.hint.is_some());
         // (by its code, not its words: a message that only mentions memory is said as it is)
-        let f = Failure::of("x".into(), "shape: out of memory? no", Some("internal"));
-        assert_eq!(f.reason, "shape: out of memory? no");
-        assert_eq!(Failure::of("x".into(), "shape: bad", None).reason, "shape: bad");
+        let f = Failure::of("x".into(), "out of memory? no", Some("node"));
+        assert_eq!(f.reason, "Out of memory? no.");
     }
 }

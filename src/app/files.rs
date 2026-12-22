@@ -64,6 +64,9 @@ pub struct Files {
     /// (the browser) the root and folder files being chosen in the browser's dialog go into
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub pick_upload: Option<(String, String)>,
+    /// (the browser) the Load image node, and its tab, a picture is being chosen for in the browser's dialog
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub pick_image: Option<(u64, u32)>,
     /// The saved workflows that name each model (by its path in the models folder; None: not told yet).
     pub uses: Option<BTreeMap<String, Vec<String>>>,
     /// A move of models that saved workflows name, asked first: whether to update them.
@@ -2374,6 +2377,7 @@ impl App {
         {
             let accept: Vec<String> = exts.iter().map(|e| format!(".{e}")).collect();
             self.files.pick_upload = Some((root.to_string(), to));
+            self.files.pick_image = None;
             if pieces {
                 crate::webfile::pick_blobs(_ctx, &accept.join(","));
             } else {

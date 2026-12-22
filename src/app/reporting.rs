@@ -8,6 +8,9 @@ use super::App;
 use crate::report::{self, Facts, Send};
 use crate::theme;
 
+/// The window's id.
+const WINDOW: &str = "send a report";
+
 /// A report being looked over, sent, or sent.
 pub struct Draft {
     /// the report without the note (added when it is sent)
@@ -93,14 +96,19 @@ impl App {
         }
         let mut open = true;
         let (mut send, mut close) = (false, false);
+        // sizes from the screen, never from the room left in the window: a part sized by that room and the window
+        // sized by its parts made each other taller with every frame drawn
+        let screen = ctx.content_rect().size();
+        let width = (screen.x - 48.0).clamp(280.0, 620.0);
+        let preview = (screen.y - 340.0).clamp(80.0, 320.0);
         let shown = egui::Window::new("Send a report")
+            .id(egui::Id::new(WINDOW))
             .open(&mut open)
             .collapsible(false)
-            .resizable(true)
-            .default_size(vec2(600.0, 520.0))
-            .min_width(420.0)
+            .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -20.0))
             .show(ctx, |ui| {
+                ui.set_width(width);
                 let small = |ui: &mut egui::Ui, t: &str, c| ui.add(egui::Label::new(RichText::new(t).color(c).size(12.0)).wrap());
                 match &d.result {
                     Some(Ok(id)) => {
@@ -128,15 +136,17 @@ impl App {
                     theme::text_body(),
                 );
                 ui.add_space(8.0);
-                let h = (ui.available_height() - 150.0).max(120.0);
                 egui::Frame::NONE.fill(theme::field()).corner_radius(6).inner_margin(8).show(ui, |ui| {
-                    egui::ScrollArea::both().max_height(h).auto_shrink([false, true]).show(ui, |ui| {
+                    egui::ScrollArea::both().id_salt("report").max_height(preview).auto_shrink([false, true]).show(ui, |ui| {
                         ui.add(egui::Label::new(RichText::new(&d.preview).font(theme::mono(11.5)).color(theme::text_body())).selectable(true).extend());
                     });
                 });
                 ui.add_space(8.0);
                 small(ui, "A note, if you like: what you were doing, or anything unusual. It is sent as you write it.", theme::muted());
-                ui.add(egui::TextEdit::multiline(&mut d.note).margin(crate::theme::FIELD_MARGIN).desired_rows(3).desired_width(f32::INFINITY).hint_text("Optional"));
+                // (a long note scrolls in its three rows)
+                egui::ScrollArea::vertical().id_salt("note").auto_shrink(false).max_height(62.0).show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(&mut d.note).margin(crate::theme::FIELD_MARGIN).desired_rows(3).desired_width(f32::INFINITY).hint_text("Optional"));
+                });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if d.sending.is_some() {
@@ -157,6 +167,62 @@ impl App {
         }
         if !open || close {
             self.report = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Test;
+    use crate::settings::Settings;
+
+    /// The window keeps its size however often it is drawn (each move of the mouse draws it again), and with a long
+    /// note in it, and fits a small screen.
+    #[test]
+    fn the_report_window_keeps_its_size() {
+        for size in [vec2(1400.0, 900.0), vec2(800.0, 500.0)] {
+            let ctx = &egui::Context::default();
+            crate::theme::apply(ctx);
+            let mut a = App::with(
+                crate::app::shell::Shell::with(Settings::default()),
+                "ws://127.0.0.1:1".into(),
+                Test::default(),
+            );
+            a.open_report();
+            let d = a.report.as_mut().unwrap();
+            d.preview = "\"a line of the log, as long as they come\"\n".repeat(200);
+            let frame = |a: &mut App, k: usize| {
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events: vec![egui::Event::PointerMoved(egui::pos2(300.0 + k as f32, 250.0))],
+                    ..Default::default()
+                };
+                let _ = ctx.run_ui(raw, |ui| a.report_window(ui.ctx()));
+                ctx.memory(|m| m.area_rect(egui::Id::new(WINDOW)))
+                    .unwrap_or(egui::Rect::NOTHING)
+            };
+            let mut first = egui::Rect::NOTHING;
+            for k in 0..60 {
+                let r = frame(&mut a, k);
+                // (the first frames measure it)
+                if k == 3 {
+                    first = r;
+                }
+                assert!(k < 3 || r == first, "frame {k}: {r:?}, was {first:?}");
+            }
+            a.report.as_mut().unwrap().note = "one more line\n".repeat(40);
+            for k in 0..60 {
+                frame(&mut a, k);
+            }
+            let r = frame(&mut a, 60);
+            // (its scroll bar may round the width by a part of a pixel)
+            let grown = (r.size() - first.size()).abs();
+            assert!(
+                grown.x < 1.0 && grown.y < 1.0,
+                "a long note scrolls: {r:?}, was {first:?}"
+            );
+            assert!(r.width() <= size.x && r.height() <= size.y, "{r:?} on {size:?}");
         }
     }
 }

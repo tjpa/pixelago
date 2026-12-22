@@ -27,6 +27,8 @@ struct Props<'a> {
     ran_seeds: &'a HashMap<(u32, String), i64>,
     /// a multiline value whose ⤢ was clicked (its input's name): opened in the large editor
     expand: std::cell::RefCell<Option<String>>,
+    /// the node a wire comes from, clicked in the list of inputs: to go to
+    go: std::cell::Cell<Option<u32>>,
 }
 
 impl App {
@@ -71,13 +73,12 @@ impl App {
             return false;
         };
         let mut changed = false;
-        node_header(ui, n, t, id);
+        node_header(ui, n, t);
         changed |= mode_switches(ui, n);
         if let Some(ps) = tab.canvas.problems.get(&id) {
             ui.add_space(4.0);
-            for (input, m) in ps {
-                let at = input.as_deref().map(|i| format!("{i}: ")).unwrap_or_default();
-                ui.label(RichText::new(format!("{at}{m}")).color(theme::err_text()).size(12.5));
+            for (_, m) in ps {
+                ui.label(RichText::new(m).color(theme::err_text()).size(12.5));
             }
         }
         let p = Props {
@@ -91,6 +92,7 @@ impl App {
             port_names: &self.shared.port_names,
             ran_seeds: &tab.canvas.ran_seeds,
             expand: Default::default(),
+            go: Default::default(),
         };
         let want_files = &mut self.shared.want_files;
         let mut want = None;
@@ -117,6 +119,9 @@ impl App {
         if let Some(input) = p.expand.take() {
             self.shared.expand = Some((id, input));
         }
+        if let Some(from) = p.go.take() {
+            tab.canvas.show_node(&tab.graph, &self.cat, from);
+        }
         if let Some(f) = want {
             if f.is_empty() {
                 self.ask_files(true);
@@ -129,7 +134,7 @@ impl App {
 }
 
 /// Its title, its type as the graph names it with its category and family, and its help.
-fn node_header(ui: &mut egui::Ui, n: &ENode, t: &NodeTypeSpec, id: u32) {
+fn node_header(ui: &mut egui::Ui, n: &ENode, t: &NodeTypeSpec) {
     ui.label(
         RichText::new(n.title(Some(t)))
             .font(theme::semibold(15.0))
@@ -149,7 +154,7 @@ fn node_header(ui: &mut egui::Ui, n: &ENode, t: &NodeTypeSpec, id: u32) {
         .unwrap_or_default();
     ui.label(
         RichText::new(format!(
-            "{given}{} · node {id}{}{family}",
+            "{given}{}{}{family}",
             t.resolves.as_deref().unwrap_or(&t.name),
             t.category.as_deref().map(|c| format!(" · {c}")).unwrap_or_default()
         ))
@@ -370,14 +375,23 @@ impl Props<'_> {
                         );
                         let src = self.titles.get(&w.from.0).cloned().unwrap_or_default();
                         // (cut short on a narrow sidebar, rather than widening it)
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("{src} · node {}", w.from.0))
-                                    .color(theme::muted())
-                                    .size(12.5),
-                            )
-                            .truncate(),
+                        let r = ui.add(
+                            egui::Label::new(RichText::new(src).color(theme::muted()).size(12.5))
+                                .truncate()
+                                .selectable(false)
+                                .sense(egui::Sense::click()),
                         );
+                        if r.hovered() {
+                            ui.painter().hline(
+                                r.rect.x_range(),
+                                r.rect.bottom() - 1.0,
+                                egui::Stroke::new(1.0, theme::muted()),
+                            );
+                        }
+                        // (two nodes may share a name: this tells which)
+                        if r.on_hover_text("Go to this node").clicked() {
+                            self.go.set(Some(w.from.0));
+                        }
                     }
                     None if required => {
                         ui.label(RichText::new("not connected").color(theme::err_text()).size(12.5));

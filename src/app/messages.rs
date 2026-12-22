@@ -139,8 +139,12 @@ impl App {
             ServerMsg::NodeStart { node, .. } => {
                 self.tab_mut().canvas.status.insert(node, NodeStatus::Running);
                 self.tab_mut().canvas.notices.remove(&node);
-                let kind = self.tab().graph.node(node).map(|n| n.kind.clone()).unwrap_or_default();
-                self.set_status(&format!("Running {kind} ({node})…"), false);
+                let title = self
+                    .tab()
+                    .graph
+                    .node(node)
+                    .map(|n| n.title(n.spec(&self.cat)).to_string());
+                self.set_status(&format!("Running {}…", title.as_deref().unwrap_or("a node")), false);
             }
             ServerMsg::Progress { node, step, of, .. } => self.on_progress(node, step, of),
             ServerMsg::NodeDone { node, ms, .. } => self.on_node_done(node, ms),
@@ -452,7 +456,11 @@ impl App {
             self.tab_mut().times.push((kind, None));
         }
         self.set_status(
-            &format!("Running {} node(s), reusing {}.", run.len(), reused.len()),
+            &format!(
+                "Running {}, reusing {}.",
+                crate::words::count(run.len(), "node", "nodes"),
+                reused.len()
+            ),
             false,
         );
     }
@@ -467,47 +475,14 @@ impl App {
             self.need_models(rows, now);
         }
         // the engine's word (the check's marks, the same problems, give way to it)
-        self.tab_mut().canvas.problems.clear();
-        self.tab_mut().canvas.graph_problems.clear();
-        for p in problems {
-            match p.node {
-                Some(n) => self
-                    .tab_mut()
-                    .canvas
-                    .problems
-                    .entry(n)
-                    .or_default()
-                    .push((p.input, p.message)),
-                None => self.tab_mut().canvas.graph_problems.push(p.message),
-            }
-        }
-        let n = errors.len();
-        let first = errors.first().cloned().unwrap_or_default();
+        self.mark_problems(&problems);
+        let lines = self.problem_lines(&problems);
         // (missing models have their window; anything else, the card)
         if !models {
-            let more = if n > 1 {
-                format!(" ({} more problems are marked on the nodes.)", n - 1)
-            } else {
-                String::new()
-            };
-            self.failure = Some(console::Failure {
-                title: "The engine refused this workflow".into(),
-                reason: format!("{first}{more}"),
-                hint: None,
-                ended: false,
-                error: errors.join("\n"),
-                node: None,
-                report: true,
-            });
+            self.failure = Some(self.cannot_run(&problems, &errors));
         }
-        self.set_status(
-            &if n > 1 {
-                format!("Rejected: {first} (and {} more, marked on the nodes)", n - 1)
-            } else {
-                format!("Rejected: {first}")
-            },
-            true,
-        )
+        let said = super::problems::cannot_run_line(if lines.is_empty() { &errors } else { &lines });
+        self.set_status(&said, true)
     }
 
     /// A node's step (a sampler's), or tokens (Generate text's).
@@ -558,7 +533,29 @@ impl App {
             .and_then(|n| self.tab().graph.node(n))
             .map(|n| n.title(n.spec(&self.cat)).to_string());
         let title = title.map_or_else(|| "The run failed".to_string(), |t| format!("{t} failed"));
-        let mut f = console::Failure::of(title, &error, code.as_deref());
+        // (the title names the node, by its name and not its number)
+        let said = node
+            .and_then(|n| error.strip_prefix(&format!("node {n}: ")))
+            .unwrap_or(&error);
+        // (nor its type again: "Decode failed: Decode: missing inputs")
+        let kind = node.and_then(|n| self.tab().graph.node(n)).map(|n| {
+            let t = n.spec(&self.cat).map(|t| t.title().to_string());
+            (t.unwrap_or_default(), n.kind.clone())
+        });
+        let said = kind
+            .as_ref()
+            .and_then(|(t, k)| {
+                [t, k]
+                    .into_iter()
+                    .find_map(|p| said.strip_prefix(p.as_str())?.strip_prefix(": "))
+            })
+            .unwrap_or(said);
+        let mut f = console::Failure::of(title.clone(), said, code.as_deref());
+        let said = f.reason.clone();
+        // (the engine's own words, when the app has plainer ones: the status bar and the marks say those)
+        self.note(&format!("{title}: {error}"), true);
+        f.error = error;
+        f.at = node.map(|n| (self.here(), n));
         f.node = node.and_then(|n| self.tab().graph.node(n)).map(|n| n.kind.clone());
         self.failure = Some(f);
         for s in self.tab_mut().canvas.status.values_mut() {
@@ -572,9 +569,11 @@ impl App {
                 .problems
                 .entry(n)
                 .or_default()
-                .push((None, error.clone()));
+                .push((None, said.clone()));
         }
-        self.set_status(&format!("Failed: {error}"), true)
+        // (not an error to the console, which has it above)
+        let t = self.tab_mut();
+        (t.status, t.error) = (format!("{title}: {said}"), true);
     }
 
     /// A folder's file list, and each model's family.

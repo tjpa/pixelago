@@ -257,12 +257,8 @@ impl App {
             for id in &order {
                 let Some(node) = t.graph.node(*id) else { continue };
                 let title = node.title(node.spec(&self.cat));
-                for (input, m) in t.canvas.problems.get(id).into_iter().flatten() {
-                    let at = input
-                        .as_deref()
-                        .map(|i| format!(" · {}", i.replace('_', " ")))
-                        .unwrap_or_default();
-                    ui.label(RichText::new(format!("{title}{at}: {m}")).size(12.5));
+                for (_, m) in t.canvas.problems.get(id).into_iter().flatten() {
+                    ui.label(RichText::new(format!("{title}: {m}")).size(12.5));
                 }
             }
             for m in &t.canvas.graph_problems {
