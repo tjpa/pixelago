@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image, magic prompt",
     "family": "Ideogram 4.6",
-    "about": "A short request rewritten into a detailed caption by Ideogram's magic prompt (the text encoder with its LoRA), then drawn in 12 steps with Ideogram 4.6 dev (int8).",
+    "task": "create",
+    "about": "Write a short request; it is expanded into a detailed prompt, then drawn.",
+    "details": "Ideogram's magic prompt (the text encoder with its LoRA), then Ideogram 4.6 dev, int8, 12 steps.",
     "added": 1795552363
   },
   "nodes": [

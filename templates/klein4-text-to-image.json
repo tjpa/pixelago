@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "FLUX.2 Klein 4B",
-    "about": "A picture from a prompt in four steps, with the 4B model: for GPUs with less memory.",
+    "task": "create",
+    "about": "A quick picture from a prompt. The one for GPUs with less memory.",
+    "details": "FLUX.2 Klein 4B, four steps.",
     "added": 1795552363
   },
   "nodes": [

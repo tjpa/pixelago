@@ -209,7 +209,7 @@ impl Default for Settings {
             monitor: false,
             full_shows: "canvas".into(),
             templates_on_new: true,
-            template_sort: "newest".into(),
+            template_sort: "recommended".into(),
             templates_installed: false,
             templates_custom: false,
             left_tab: "nodes".into(),

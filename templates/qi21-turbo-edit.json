@@ -2,7 +2,9 @@
   "template": {
     "name": "Edit (Turbo)",
     "family": "Qwen-Image 2.1",
-    "about": "Change a picture of yours by saying what to change, in eight steps with Qwen-Image 2.1 Turbo (int8). Pick the picture on Load image; the result keeps its shape at about one megapixel.",
+    "task": "edit",
+    "about": "Quick changes to your picture: say what to change.",
+    "details": "Qwen-Image 2.1 Turbo, int8, eight steps. Choose the picture on Load image. The result keeps its shape, at about one megapixel.",
     "added": 1795552363
   },
   "nodes": [

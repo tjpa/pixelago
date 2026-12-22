@@ -2,7 +2,9 @@
   "template": {
     "name": "Upscale an image",
     "family": "SeedVR2",
-    "about": "A picture enlarged 4 times and restored in one step (SeedVR2 7B, int8). Choose the picture in Load image; change Upscale image by's factor for another size, and Post-process's colour correction (lab) to match the colours to the original.",
+    "task": "upscale",
+    "about": "Your picture four times larger, with its detail restored.",
+    "details": "SeedVR2 7B, int8, one step. Choose the picture on Load image. Upscale image by's factor sets another size; Post-process's colour correction (lab) matches the original's colours.",
     "added": 1795552363
   },
   "nodes": [

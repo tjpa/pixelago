@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "MOSS-Image",
-    "about": "A picture from a prompt, steered away from flaws by a negative prompt.",
+    "task": "create",
+    "about": "A picture from a prompt, with a second prompt for what to avoid.",
+    "details": "MOSS-Image, int8.",
     "added": 1795552363
   },
   "nodes": [

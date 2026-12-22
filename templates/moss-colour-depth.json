@@ -2,7 +2,9 @@
   "template": {
     "name": "Guide with colour and depth",
     "family": "MOSS-Image",
-    "about": "Lay out a picture by a colour map and a depth map. Pick them on Load image.",
+    "task": "create",
+    "about": "Lay out a picture with a colour map and a depth map.",
+    "details": "MOSS-Image, int8, with its control LoRA. Choose the maps on Load image.",
     "added": 1795552363
   },
   "nodes": [

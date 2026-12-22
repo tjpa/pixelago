@@ -1,9 +1,10 @@
 //! The Templates window: Pixelago's templates and the person's own (`crate::templates`), as cards with the picture
-//! each made, its name, its model family and whether its models are here, and a line about it. It opens for a new
-//! workflow (unless turned off in Preferences), from the left rail's Templates and with its key (T); it searches,
-//! filters by family, to those whose models are here and to the person's own (Custom), and sorts (newest first, by name, by
-//! family). A click chooses a card (as do the arrow keys); Open, a double-click or Enter opens a copy in the tab shown when
-//! it is new and empty, else in a new tab; Open in current workflow adds it to the workflow shown, its outline following
+//! each made, its model family and name, a line about it, and whether its models are here. It opens for a new workflow
+//! (unless turned off in Preferences), from the button beside the workflow tabs, the File menu and with its key (T). It
+//! shows them by task (all, create, edit, upscale), searches, filters by family, to those whose models are here and to
+//! the person's own (Custom), and sorts (recommended first, newest first, by name, by family). A click chooses a card
+//! (as do the arrow keys); Open, a double-click or Enter opens a copy in the tab shown when it is new and empty, else in
+//! a new tab; Open in current workflow adds it to the workflow shown, its outline following
 //! the pointer until a click drops it there, selected (Esc lets it go). Save as template… (in the File menu) keeps the workflow shown as one of the person's own, with the
 //! picture in the Image tab; their own can be deleted from a card's menu.
 
@@ -12,22 +13,53 @@ use std::collections::HashMap;
 use egui::{Color32, CornerRadius, Rect, RichText, Sense, Stroke, pos2, vec2};
 
 use super::App;
-use crate::templates::{self, Template};
+use crate::templates::{self, Task, Template};
 use crate::theme;
 
 /// A card's widest, and the space between cards.
 const CARD_MAX: f32 = 260.0;
 const GAP: f32 = 8.0;
+/// The room round a card's text, over its line about it, and over what it says of its models.
+const CARD_PAD: f32 = 10.0;
+const ABOUT_GAP: f32 = 5.0;
+const META_GAP: f32 = 6.0;
+/// The most lines of a card's name, and of the line about it.
+const NAME_ROWS: usize = 2;
+const ABOUT_ROWS: usize = 3;
 
-/// A card laid out: its text, and its sizes.
+fn name_font() -> egui::FontId {
+    theme::semibold(13.0)
+}
+
+fn about_font() -> egui::FontId {
+    egui::FontId::proportional(12.0)
+}
+
+fn meta_font() -> egui::FontId {
+    egui::FontId::proportional(11.5)
+}
+
+/// How tall the picture is on a card `w` wide.
+fn picture_height(w: f32) -> f32 {
+    (w * 0.56).round()
+}
+
+/// How tall a card `w` wide is: with room for the most it can say, so every card is one size, and stays it as others
+/// are filtered out and as the engine's lists come.
+fn card_height(ctx: &egui::Context, w: f32) -> f32 {
+    let text = ctx.fonts_mut(|f| {
+        NAME_ROWS as f32 * f.row_height(&name_font()).ceil()
+            + ABOUT_ROWS as f32 * f.row_height(&about_font()).ceil()
+            + f.row_height(&meta_font()).ceil()
+    });
+    (picture_height(w) + 2.0 * CARD_PAD + ABOUT_GAP + META_GAP + text).ceil()
+}
+
+/// A card's text, laid out.
 struct Card {
     name: std::sync::Arc<egui::Galley>,
     meta: std::sync::Arc<egui::Galley>,
     about: std::sync::Arc<egui::Galley>,
-    gap: f32,
-    pic_h: f32,
-    pad: f32,
-    h: f32,
 }
 
 /// The window's state: the templates (read when first shown), their pictures' textures, the search and the card
@@ -41,9 +73,11 @@ pub struct Templates {
     /// the Templates window is shown
     pub shown: bool,
     query: String,
+    /// the task shown (None: every one)
+    task: Option<Task>,
     /// the family shown ("" every one)
     family: String,
-    /// the card chosen with the arrow keys (in the order shown: the person's own, then Pixelago's)
+    /// the card chosen (its place in the order shown)
     sel: Option<usize>,
     /// the chosen card is scrolled into view
     reveal: bool,
@@ -95,6 +129,23 @@ fn family(g: &crate::editor::EGraph, families: &HashMap<String, Result<String, S
         .unwrap_or_default()
 }
 
+/// What a card says of the model files a template lacks: the size Pixelago downloads, and how many the person has to
+/// get (a licence to accept first, or no address known).
+fn models_line(missing: &[&str]) -> String {
+    use pixelago_protocol::models::fetchable;
+    if missing.is_empty() {
+        return "Installed".into();
+    }
+    let bytes: u64 = missing.iter().filter_map(|f| fetchable(f)).map(|d| d.size).sum();
+    let by_hand = missing.iter().filter(|f| fetchable(f).is_none()).count();
+    let hand = format!("{} by hand", crate::words::count(by_hand, "file", "files"));
+    match (bytes, by_hand) {
+        (0, _) => hand,
+        (b, 0) => format!("{} to download", gb(b)),
+        (b, _) => format!("{} to download + {hand}", gb(b)),
+    }
+}
+
 /// GB, for a card.
 fn gb(b: u64) -> String {
     format!("{:.1} GB", b as f64 / 1e9)
@@ -134,44 +185,28 @@ impl App {
         e.as_ref().map(|(h, s)| (h.id(), *s))
     }
 
-    /// What a card says of a template's models: here, or how many to fetch and how big (once the engine's lists
-    /// are known; nothing before).
+    /// What a card says of a template's models: here, or how much there is to download and how many files the person
+    /// has to get themselves (once the engine's lists are known; nothing before). With whether all are here.
     fn models_state(&mut self, t: &Template) -> Option<(String, bool)> {
+        let mut missing = Vec::new();
         let files = t.models();
-        let mut missing = 0;
-        let mut bytes = 0;
         for f in &files {
             let folder = f.split('/').next().unwrap_or_default().to_string();
             self.shared.want_files.insert(folder.clone());
             let list = self.shared.files.get(&folder)?;
             if !list.iter().any(|n| n == f) {
-                missing += 1;
-                bytes += pixelago_protocol::models::known(f).map_or(0, |d| d.size);
+                missing.push(f.as_str());
             }
         }
         if files.is_empty() || !self.connected {
             return None;
         }
-        Some(match missing {
-            0 => ("models installed".into(), true),
-            n => (
-                format!(
-                    "{} to fetch{}",
-                    crate::words::count(n, "model", "models"),
-                    if bytes > 0 {
-                        format!(", {}", gb(bytes))
-                    } else {
-                        String::new()
-                    }
-                ),
-                false,
-            ),
-        })
+        Some((models_line(&missing), missing.is_empty()))
     }
 
-    /// Each model file a template names: its name, its size (where known), and whether it is here (None
-    /// while the engine's list is not known).
-    fn model_lines(&mut self, t: &Template) -> Vec<(String, Option<String>, Option<bool>)> {
+    /// Each model file a template names: its name, its size (where known), whether it is here (None while the engine's
+    /// list is not known), and whether Pixelago can download it.
+    fn model_lines(&mut self, t: &Template) -> Vec<(String, Option<String>, Option<bool>, bool)> {
         t.models()
             .into_iter()
             .map(|f| {
@@ -194,7 +229,8 @@ impl App {
                 let size = on_engine
                     .or_else(|| pixelago_protocol::models::known(&f).map(|d| d.size))
                     .map(gb);
-                (f.rsplit('/').next().unwrap_or(&f).to_string(), size, here)
+                let can = pixelago_protocol::models::fetchable(&f).is_some();
+                (f.rsplit('/').next().unwrap_or(&f).to_string(), size, here, can)
             })
             .collect()
     }
@@ -258,10 +294,11 @@ impl App {
         }
     }
 
-    /// The workflow a test run opens when it names none: Pixelago's first template.
+    /// The workflow a test run opens when it names none: MOSS-Image's text to image.
     pub(super) fn first_template(&mut self) -> String {
         templates::built_in()
-            .first()
+            .iter()
+            .find(|t| t.family == "MOSS-Image")
             .map(|t| t.graph.to_string())
             .unwrap_or_default()
     }
@@ -312,7 +349,7 @@ impl App {
     /// Custom), as searched, filtered and sorted.
     fn templates_shown(&mut self) -> Vec<Template> {
         let q = self.tpl.query.to_lowercase();
-        let family = self.tpl.family.clone();
+        let (family, task) = (self.tpl.family.clone(), self.tpl.task);
         let only = self.shell.settings.templates_installed && self.connected;
         let custom = self.shell.settings.templates_custom;
         let sort = self.shell.settings.template_sort.clone();
@@ -324,18 +361,24 @@ impl App {
         let mut v: Vec<(usize, Template)> = Vec::new();
         for (k, t) in list.into_iter().enumerate() {
             let hit = q.is_empty()
-                || [&t.name, &t.family, &t.about]
+                || [&t.title(), &t.about, &t.details]
                     .iter()
                     .any(|s| s.to_lowercase().contains(&q));
-            if hit && (family.is_empty() || t.family == family) && (!only || self.installed(&t)) {
+            if hit
+                && task.is_none_or(|k| t.task == k)
+                && (family.is_empty() || t.family == family)
+                && (!only || self.installed(&t))
+            {
                 v.push((k, t));
             }
         }
         match sort.as_str() {
             "name" => v.sort_by_key(|(_, t)| t.name.to_lowercase()),
             "family" => v.sort_by_key(|(_, t)| (t.family.to_lowercase(), t.name.to_lowercase())),
-            // newest first; of those added at once, the later in the list first
-            _ => v.sort_by_key(|(k, t)| std::cmp::Reverse((t.added, *k))),
+            // (of those added at once, in the recommended order)
+            "newest" => v.sort_by_key(|(k, t)| (std::cmp::Reverse(t.added), *k)),
+            // the person's own (the newest first), then Pixelago's as it lists them
+            _ => v.sort_by_key(|(k, t)| (!t.own, std::cmp::Reverse(if t.own { t.added } else { 0 }), *k)),
         }
         v.into_iter().map(|(_, t)| t).collect()
     }
@@ -433,28 +476,47 @@ impl App {
             .fixed_size(size)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                // the bar: the search, the family, the order, only those whose models are here; Save… at the right
+                // the tasks, and the search at the right
                 ui.allocate_ui_with_layout(
                     vec2(ui.available_width(), 32.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        let before = self.tpl.query.clone();
-                        let r = ui
-                            .allocate_ui(vec2(280.0, 32.0), |ui| {
-                                theme::search(ui, &mut self.tpl.query, "Search templates")
-                            })
-                            .inner;
-                        self.tpl.search_id = Some(r.id);
-                        if self.tpl.focus > 0 {
-                            self.tpl.focus -= 1;
-                            if self.tpl.focus == 0 {
-                                r.request_focus();
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let tasks = std::iter::once((None, "All")).chain(Task::ALL.map(|(t, _, n)| (Some(t), n)));
+                        for (task, name) in tasks {
+                            let text = RichText::new(name).font(theme::semibold(13.0));
+                            let b = theme::selectable(self.tpl.task == task, text).min_size(vec2(0.0, 28.0));
+                            if ui.add(b).clicked() && self.tpl.task != task {
+                                self.tpl.task = task;
+                                self.tpl.sel = None;
                             }
                         }
-                        if self.tpl.query != before {
-                            self.tpl.sel = None;
-                        }
-                        ui.add_space(6.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let before = self.tpl.query.clone();
+                            let w = ui.available_width().min(280.0);
+                            let r = ui
+                                .allocate_ui(vec2(w, 32.0), |ui| {
+                                    theme::search(ui, &mut self.tpl.query, "Search templates")
+                                })
+                                .inner;
+                            self.tpl.search_id = Some(r.id);
+                            if self.tpl.focus > 0 {
+                                self.tpl.focus -= 1;
+                                if self.tpl.focus == 0 {
+                                    r.request_focus();
+                                }
+                            }
+                            if self.tpl.query != before {
+                                self.tpl.sel = None;
+                            }
+                        });
+                    },
+                );
+                // the family, the order, only those whose models are here, the person's own
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), 32.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
                         let shown = if self.tpl.family.is_empty() {
                             "Every family".to_string()
                         } else {
@@ -479,15 +541,15 @@ impl App {
                                 }
                             });
                         let s = &mut self.shell.settings;
-                        let sorts = [("newest", "Newest"), ("name", "Name"), ("family", "Family")];
+                        let sorts = [("recommended", "Recommended"), ("newest", "Newest"), ("name", "Name"), ("family", "Family")];
                         let cur = sorts
                             .iter()
                             .find(|(k, _)| *k == s.template_sort)
-                            .map_or("Newest", |(_, n)| n);
+                            .map_or("Recommended", |(_, n)| n);
                         let mut changed = false;
                         egui::ComboBox::from_id_salt("template sort")
                             .selected_text(cur)
-                            .width(90.0)
+                            .width(120.0)
                             .show_ui(ui, |ui| {
                                 for (k, n) in sorts {
                                     if ui.add(theme::selectable(s.template_sort == k, n)).clicked() {
@@ -518,12 +580,15 @@ impl App {
                 ui.add_space(4.0);
                 // the cards, then the buttons for the one chosen
                 let cards_h = (ui.available_height() - 46.0).max(100.0);
+                // (the scroll bar's room is kept whether or not it shows: it slides in and out, and the cards would
+                // change size with it)
+                let cards_w = ui.available_width() - ui.spacing().scroll.allocated_width();
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .max_height(cards_h)
                     .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = GAP;
-                    if let Some((k, open)) = self.template_grid(ui, &all, 0) {
+                    if let Some((k, open)) = self.template_grid(ui, &all, cards_w) {
                         self.tpl.sel = Some(k);
                         if open {
                             go = Some((all[k].clone(), false));
@@ -567,7 +632,7 @@ impl App {
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(format!("{} · {}", t.name, t.family))
+                                        RichText::new(t.title())
                                             .color(theme::muted())
                                             .size(12.0),
                                     )
@@ -593,20 +658,19 @@ impl App {
         }
     }
 
-    /// Cards in rows, as the Gallery's cells: as many as fit at most CARD_MAX wide each, widened so a row spans the
-    /// panel; the cards of a row as tall as its tallest. Answers the card clicked (its place in the window), and
+    /// Cards in rows, as the Gallery's cells: as many as fit at most CARD_MAX wide each, widened so a row spans
+    /// `width`; every card one size, whichever are shown. Answers the card clicked (its place in the window), and
     /// whether it was double-clicked (to open it).
-    fn template_grid(&mut self, ui: &mut egui::Ui, list: &[Template], first: usize) -> Option<(usize, bool)> {
-        let width = ui.available_width();
+    fn template_grid(&mut self, ui: &mut egui::Ui, list: &[Template], width: f32) -> Option<(usize, bool)> {
         let cols = (((width + GAP) / (CARD_MAX + GAP)).ceil() as usize).max(1);
         self.tpl.cols = cols;
         let w = ((width - GAP * (cols - 1) as f32) / cols as f32).floor();
+        let h = card_height(ui.ctx(), w);
         let mut open = None;
         for (n, row) in list.chunks(cols).enumerate() {
             let cards: Vec<Card> = row.iter().map(|t| self.card(ui, t, w)).collect();
-            let h = cards.iter().map(|c| c.h).fold(0.0, f32::max);
             let (rr, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
-            let at = first + n * cols;
+            let at = n * cols;
             let chosen = self.tpl.sel.filter(|k| (at..at + row.len()).contains(k));
             if chosen.is_some() && self.tpl.reveal {
                 ui.scroll_to_rect(rr, None);
@@ -624,56 +688,41 @@ impl App {
         open
     }
 
-    /// A card's text laid out at width `w`, and how tall it is.
+    /// A card's text laid out at width `w`: cut to the lines `card_height` has room for.
     fn card(&mut self, ui: &egui::Ui, t: &Template, w: f32) -> Card {
-        let pad = 10.0;
-        let pic_h = (w * 0.56).round();
+        let pad = CARD_PAD;
         let state = self.models_state(t);
         let p = ui.painter();
-        let name = p.layout(t.name.clone(), theme::semibold(13.0), theme::text(), w - 2.0 * pad);
+        let mut job = egui::text::LayoutJob::simple(t.title(), name_font(), theme::text(), w - 2.0 * pad);
+        job.wrap.max_rows = NAME_ROWS;
+        let name = p.layout_job(job);
         let mut job = egui::text::LayoutJob::single_section(
             t.about.clone(),
             egui::TextFormat {
-                font_id: egui::FontId::proportional(12.0),
+                font_id: about_font(),
                 color: theme::text_body(),
                 ..Default::default()
             },
         );
         job.wrap = egui::text::TextWrapping {
             max_width: w - 2.0 * pad,
-            max_rows: 3,
+            max_rows: ABOUT_ROWS,
             break_anywhere: false,
             overflow_character: Some('…'),
         };
         let about = p.layout_job(job);
         let mut meta = egui::text::LayoutJob::default();
         let small = |c: Color32| egui::TextFormat {
-            font_id: egui::FontId::proportional(11.5),
+            font_id: meta_font(),
             color: c,
             ..Default::default()
         };
-        meta.append(&t.family, 0.0, small(theme::muted()));
-        if let Some((s, ok)) = &state {
-            meta.append(
-                if t.family.is_empty() { "" } else { "  ·  " },
-                0.0,
-                small(theme::faint()),
-            );
-            meta.append(s, 0.0, small(if *ok { theme::faint() } else { theme::WARN }));
+        if let Some((s, here)) = &state {
+            meta.append(s, 0.0, small(if *here { theme::OK } else { theme::muted() }));
         }
         meta.wrap = egui::text::TextWrapping::truncate_at_width(w - 2.0 * pad);
         let meta = p.layout_job(meta);
-        let gap = if t.about.is_empty() { 0.0 } else { 6.0 };
-        let h = pic_h + pad + name.size().y + 3.0 + meta.size().y + gap + about.size().y + pad;
-        Card {
-            name,
-            meta,
-            about,
-            gap,
-            pic_h,
-            pad,
-            h,
-        }
+        Card { name, meta, about }
     }
 
     /// Paints a card in `r`: the picture, the name, the family and its models' state, the line about it. Answers
@@ -701,7 +750,7 @@ impl App {
             egui::StrokeKind::Inside,
         );
         // the picture, filling its band (cut to it, centred), its top corners rounded with the card's
-        let band = Rect::from_min_size(r.min, vec2(r.width(), c.pic_h)).shrink(1.0);
+        let band = Rect::from_min_size(r.min, vec2(r.width(), picture_height(r.width()))).shrink(1.0);
         let corners = CornerRadius {
             nw: 7,
             ne: 7,
@@ -726,28 +775,32 @@ impl App {
                 crate::icons::paint(&p, band.center(), crate::icons::Icon::Image, theme::faint(), 28.0);
             }
         }
-        let mut y = band.bottom() + c.pad;
-        let x = r.left() + c.pad;
+        let mut y = band.bottom() + CARD_PAD;
+        let x = r.left() + CARD_PAD;
         let (nh, mh) = (c.name.size().y, c.meta.size().y);
         p.galley(pos2(x, y), c.name, theme::text());
-        y += nh + 3.0;
-        p.galley(pos2(x, y), c.meta, theme::muted());
-        y += mh + c.gap;
+        y += nh + ABOUT_GAP;
         p.galley(pos2(x, y), c.about, theme::text_body());
+        // (along the card's foot, so a row's line up)
+        p.galley(pos2(x, r.bottom() - CARD_PAD - mh), c.meta, theme::muted());
         let models = self.model_lines(t);
-        let resp = if !t.own && models.is_empty() {
+        let resp = if !t.own && models.is_empty() && t.details.is_empty() {
             resp
         } else {
             resp.on_hover_ui(|ui| {
                 if t.own {
                     ui.label("Right-click to delete");
                 }
+                if !t.details.is_empty() {
+                    ui.set_max_width(420.0);
+                    ui.label(&t.details);
+                }
                 if !models.is_empty() {
-                    if t.own {
+                    if t.own || !t.details.is_empty() {
                         ui.add_space(4.0);
                     }
                     ui.label(RichText::new("Models").size(11.5).color(theme::muted()));
-                    for (file, size, here) in &models {
+                    for (file, size, here, can) in &models {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             ui.label(RichText::new(file).font(theme::mono(11.0)).color(theme::text()));
@@ -756,7 +809,10 @@ impl App {
                             }
                             match here {
                                 Some(true) => ui.label(RichText::new("installed").size(11.0).color(theme::OK)),
-                                Some(false) => ui.label(RichText::new("to fetch").size(11.0).color(theme::WARN)),
+                                Some(false) if !can => {
+                                    ui.label(RichText::new("to get by hand").size(11.0).color(theme::WARN))
+                                }
+                                Some(false) => ui.label(RichText::new("to download").size(11.0).color(theme::muted())),
                                 None => ui.label(""),
                             };
                         });
@@ -906,6 +962,8 @@ impl App {
                 name: d.name.trim().to_string(),
                 family: d.family.trim().to_string(),
                 about: d.about.trim().to_string(),
+                details: String::new(),
+                task: Task::of(&graph),
                 graph,
                 thumb: d.thumb.clone(),
                 own: true,
@@ -927,5 +985,82 @@ impl App {
         if !open || cancel {
             self.tpl.save = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{App, Test, shell::Shell};
+    use super::*;
+    use crate::settings::Settings;
+
+    fn app() -> App {
+        let mut a = App::with(
+            Shell::with(Settings::default()),
+            "ws://127.0.0.1:1".into(),
+            Test::default(),
+        );
+        a.templates_read();
+        // (not the person's own, whatever the machine has)
+        a.tpl.own.clear();
+        a
+    }
+
+    /// What a card says of files that lack: the size Pixelago downloads, and apart from it those it cannot.
+    #[test]
+    fn a_card_says_what_there_is_to_download() {
+        let all = templates::built_in();
+        let line = |title: &str| {
+            let files = all.iter().find(|t| t.title() == title).unwrap().models();
+            models_line(&files.iter().map(String::as_str).collect::<Vec<_>>())
+        };
+        assert_eq!(models_line(&[]), "Installed");
+        assert_eq!(line("Z-Image · Text to image"), "14.6 GB to download");
+        assert_eq!(
+            line("FLUX.2 Klein · Text to image"),
+            "8.9 GB to download + 1 file by hand"
+        );
+        assert_eq!(models_line(&["loras/mine.safetensors"]), "1 file by hand");
+    }
+
+    /// Recommended keeps Pixelago's order, the person's own before it; a task leaves only its own.
+    #[test]
+    fn templates_are_shown_by_task_and_as_recommended() {
+        let mut a = app();
+        let mut own = templates::built_in().remove(3);
+        own.own = true;
+        own.name = "Mine".into();
+        a.tpl.own.push(own);
+        let shown = a.templates_shown();
+        assert_eq!(shown[0].name, "Mine");
+        assert_eq!(shown[1].title(), "Z-Image · Text to image");
+        assert_eq!(shown.len(), a.tpl.built_in.len() + 1);
+        for (task, _, _) in Task::ALL {
+            a.tpl.task = Some(task);
+            let shown = a.templates_shown();
+            assert!(!shown.is_empty() && shown.iter().all(|t| t.task == task));
+        }
+    }
+
+    /// A card is one size whichever others are shown: its text, at its longest, fits the height every card has.
+    #[test]
+    fn every_cards_text_fits_the_one_size() {
+        let mut a = app();
+        let mut long = templates::built_in().remove(0);
+        long.name = "A name far longer than a card is wide ".repeat(6);
+        long.about = "A line about it that goes on and on ".repeat(12);
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for w in [180.0, 220.0, 260.0] {
+                let room = card_height(ui.ctx(), w) - picture_height(w) - 2.0 * CARD_PAD - ABOUT_GAP - META_GAP;
+                for t in templates::built_in().iter().chain([&long]) {
+                    let c = a.card(ui, t, w);
+                    let meta = ui.ctx().fonts_mut(|f| f.row_height(&meta_font()));
+                    let used = c.name.size().y + c.about.size().y + meta;
+                    assert!(used <= room + 0.5, "{} at {w}: {used} in {room}", t.title());
+                }
+            }
+        });
     }
 }

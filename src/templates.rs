@@ -2,17 +2,64 @@
 //! the picture it made) and the person's own (saved from a workflow with Save as template…; natively in `templates/`
 //! beside the settings, a `<name>.json` and its picture `<name>.png`; in the browser, the local storage's
 //! "pixelago.templates"). A template is a graph file with a `"template"` part: its name, the model family it uses,
-//! and a line about it. Opening one opens a copy in a new tab; the template itself is not changed.
+//! what it is for (its task), a line about it and its technical details. Opening one opens a copy in a new tab; the template itself is not changed.
 
 use serde_json::{Value, json};
 
-/// A template: what the Templates tab shows, and the graph it opens.
+/// What a template is for. (All are for pictures so far; what a template makes would be a choice of its own beside it.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Task {
+    Create,
+    Edit,
+    Upscale,
+}
+
+impl Task {
+    pub const ALL: [(Task, &str, &str); 3] = [
+        (Task::Create, "create", "Create"),
+        (Task::Edit, "edit", "Edit"),
+        (Task::Upscale, "upscale", "Upscale"),
+    ];
+
+    fn key(self) -> &'static str {
+        Task::ALL.iter().find(|t| t.0 == self).map_or("", |t| t.1)
+    }
+
+    fn from_key(k: &str) -> Option<Task> {
+        Task::ALL.iter().find(|t| t.1 == k).map(|t| t.0)
+    }
+
+    /// The task of a graph that does not say (the person's own templates): one that starts from a picture edits it,
+    /// or enlarges it with an upscaling model; any other makes one.
+    pub fn of(graph: &Value) -> Task {
+        let has = |f: &dyn Fn(&str) -> bool| {
+            graph
+                .get("nodes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|n| n.get("type").and_then(Value::as_str).is_some_and(f))
+        };
+        if !has(&|t| t == "LoadImage") {
+            Task::Create
+        } else if has(&|t| t.starts_with("SeedVR2")) {
+            Task::Upscale
+        } else {
+            Task::Edit
+        }
+    }
+}
+
+/// A template: what the Templates window shows, and the graph it opens.
 #[derive(Clone)]
 pub struct Template {
     pub name: String,
     /// the models it uses, for people ("MOSS-Image")
     pub family: String,
     pub about: String,
+    /// the model's variant, its steps, what to set first: for the card's tooltip
+    pub details: String,
+    pub task: Task,
     /// the graph as a file (without the template part)
     pub graph: Value,
     /// its picture, a PNG
@@ -23,47 +70,12 @@ pub struct Template {
     pub added: u64,
 }
 
-/// Pixelago's templates, in the order the tab lists them: (the file, its picture).
+/// Pixelago's templates, the ones to start with first (the window's Recommended order): (the file, its picture).
+/// Simple, smaller and freely downloaded ones lead; those needing a file fetched by hand, or a prompt writer, follow.
 const BUILT_IN: [(&str, &[u8]); 26] = [
     (
-        include_str!("../templates/moss-text-to-image.json"),
-        include_bytes!("../templates/moss-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/moss-edit.json"),
-        include_bytes!("../templates/moss-edit.png"),
-    ),
-    (
-        include_str!("../templates/moss-colour-depth.json"),
-        include_bytes!("../templates/moss-colour-depth.png"),
-    ),
-    (
-        include_str!("../templates/minimax-text-to-image.json"),
-        include_bytes!("../templates/minimax-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/minimax-pe-text-to-image.json"),
-        include_bytes!("../templates/minimax-pe-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/minimax-pe9-text-to-image.json"),
-        include_bytes!("../templates/minimax-pe9-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/klein-text-to-image.json"),
-        include_bytes!("../templates/klein-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/klein-edit.json"),
-        include_bytes!("../templates/klein-edit.png"),
-    ),
-    (
-        include_str!("../templates/klein-image-to-image.json"),
-        include_bytes!("../templates/klein-image-to-image.png"),
-    ),
-    (
-        include_str!("../templates/klein-inpaint.json"),
-        include_bytes!("../templates/klein-inpaint.png"),
+        include_str!("../templates/zimage-text-to-image.json"),
+        include_bytes!("../templates/zimage-text-to-image.png"),
     ),
     (
         include_str!("../templates/klein4-text-to-image.json"),
@@ -74,12 +86,24 @@ const BUILT_IN: [(&str, &[u8]); 26] = [
         include_bytes!("../templates/klein4-edit.png"),
     ),
     (
-        include_str!("../templates/zimage-text-to-image.json"),
-        include_bytes!("../templates/zimage-text-to-image.png"),
+        include_str!("../templates/seedvr2-upscale.json"),
+        include_bytes!("../templates/seedvr2-upscale.png"),
     ),
     (
-        include_str!("../templates/zimage-hires-fix.json"),
-        include_bytes!("../templates/zimage-hires-fix.png"),
+        include_str!("../templates/moss-text-to-image.json"),
+        include_bytes!("../templates/moss-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/moss-edit.json"),
+        include_bytes!("../templates/moss-edit.png"),
+    ),
+    (
+        include_str!("../templates/qi21-turbo-text-to-image.json"),
+        include_bytes!("../templates/qi21-turbo-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/qi21-turbo-edit.json"),
+        include_bytes!("../templates/qi21-turbo-edit.png"),
     ),
     (
         include_str!("../templates/krea2-text-to-image.json"),
@@ -90,44 +114,68 @@ const BUILT_IN: [(&str, &[u8]); 26] = [
         include_bytes!("../templates/krea2-style-reference.png"),
     ),
     (
-        include_str!("../templates/qi21-turbo-text-to-image.json"),
-        include_bytes!("../templates/qi21-turbo-text-to-image.png"),
-    ),
-    (
-        include_str!("../templates/qi21-turbo-pe-text-to-image.json"),
-        include_bytes!("../templates/qi21-turbo-pe-text-to-image.png"),
+        include_str!("../templates/zimage-hires-fix.json"),
+        include_bytes!("../templates/zimage-hires-fix.png"),
     ),
     (
         include_str!("../templates/qi21-text-to-image.json"),
         include_bytes!("../templates/qi21-text-to-image.png"),
     ),
     (
-        include_str!("../templates/qi21-turbo-edit.json"),
-        include_bytes!("../templates/qi21-turbo-edit.png"),
+        include_str!("../templates/klein-text-to-image.json"),
+        include_bytes!("../templates/klein-text-to-image.png"),
     ),
     (
-        include_str!("../templates/qi21-turbo-pe-edit.json"),
-        include_bytes!("../templates/qi21-turbo-pe-edit.png"),
+        include_str!("../templates/klein-edit.json"),
+        include_bytes!("../templates/klein-edit.png"),
+    ),
+    (
+        include_str!("../templates/klein-inpaint.json"),
+        include_bytes!("../templates/klein-inpaint.png"),
+    ),
+    (
+        include_str!("../templates/klein-image-to-image.json"),
+        include_bytes!("../templates/klein-image-to-image.png"),
     ),
     (
         include_str!("../templates/ideogram46-text-to-image.json"),
         include_bytes!("../templates/ideogram46-text-to-image.png"),
     ),
     (
-        include_str!("../templates/ideogram46-magic-prompt.json"),
-        include_bytes!("../templates/ideogram46-magic-prompt.png"),
-    ),
-    (
         include_str!("../templates/ideogram46-edit.json"),
         include_bytes!("../templates/ideogram46-edit.png"),
+    ),
+    (
+        include_str!("../templates/moss-colour-depth.json"),
+        include_bytes!("../templates/moss-colour-depth.png"),
+    ),
+    (
+        include_str!("../templates/qi21-turbo-pe-text-to-image.json"),
+        include_bytes!("../templates/qi21-turbo-pe-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/qi21-turbo-pe-edit.json"),
+        include_bytes!("../templates/qi21-turbo-pe-edit.png"),
+    ),
+    (
+        include_str!("../templates/ideogram46-magic-prompt.json"),
+        include_bytes!("../templates/ideogram46-magic-prompt.png"),
     ),
     (
         include_str!("../templates/ideogram46-magic-edit.json"),
         include_bytes!("../templates/ideogram46-magic-edit.png"),
     ),
     (
-        include_str!("../templates/seedvr2-upscale.json"),
-        include_bytes!("../templates/seedvr2-upscale.png"),
+        include_str!("../templates/minimax-text-to-image.json"),
+        include_bytes!("../templates/minimax-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/minimax-pe9-text-to-image.json"),
+        include_bytes!("../templates/minimax-pe9-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/minimax-pe-text-to-image.json"),
+        include_bytes!("../templates/minimax-pe-text-to-image.png"),
     ),
 ];
 
@@ -147,11 +195,22 @@ impl Template {
             name,
             family: s("family"),
             about: s("about"),
+            details: s("details"),
+            task: Task::from_key(&s("task")).unwrap_or_else(|| Task::of(&v)),
             graph: v,
             thumb,
             own,
             added: t.get("added").and_then(Value::as_u64).unwrap_or(0),
         })
+    }
+
+    /// Its name with its model family's before it, as people tell templates apart ("Z-Image · Text to image").
+    pub fn title(&self) -> String {
+        if self.family.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} · {}", self.family, self.name)
+        }
     }
 
     /// Its file: the graph with the template part.
@@ -160,7 +219,14 @@ impl Template {
         if let Some(o) = v.as_object_mut() {
             o.insert(
                 "template".into(),
-                json!({"name": self.name, "family": self.family, "about": self.about, "added": self.added}),
+                json!({
+                    "name": self.name,
+                    "family": self.family,
+                    "task": self.task.key(),
+                    "about": self.about,
+                    "details": self.details,
+                    "added": self.added,
+                }),
             );
         }
         v
@@ -477,7 +543,9 @@ mod tests {
             t.iter()
                 .all(|t| t.thumb.as_ref().is_some_and(|p| p.starts_with(b"\x89PNG"))
                     && !t.about.is_empty()
-                    && !t.family.is_empty())
+                    && !t.family.is_empty()
+                    && !t.details.is_empty()
+                    && t.added > 0)
         );
         // the graph opened has no template part, and the file written has it again
         assert!(t[0].graph.get("template").is_none());
@@ -485,7 +553,34 @@ mod tests {
             Template::from_value(t[0].to_value(), None, true).unwrap().name,
             t[0].name
         );
-        assert!(t[0].models().contains(&"vae/flux2-vae_small.safetensors".to_string()));
+        let moss = t.iter().find(|t| t.title() == "MOSS-Image · Text to image").unwrap();
+        assert!(moss.models().contains(&"vae/flux2-vae_small.safetensors".to_string()));
+        // every task has some, and its file keeps what the template says
+        for (task, _, _) in Task::ALL {
+            let some = t.iter().find(|t| t.task == task).unwrap();
+            let again = Template::from_value(some.to_value(), None, true).unwrap();
+            assert_eq!((again.task, &again.details), (task, &some.details));
+        }
+    }
+
+    /// The first ones recommended can all be downloaded by Pixelago, the very first making a picture from a prompt.
+    #[test]
+    fn the_first_recommended_need_nothing_by_hand() {
+        let t = built_in();
+        assert_eq!(t[0].task, Task::Create);
+        for t in &t[..8] {
+            for f in t.models() {
+                assert!(pixelago_protocol::models::fetchable(&f).is_some(), "{}: {f}", t.title());
+            }
+        }
+    }
+
+    #[test]
+    fn a_graph_that_does_not_say_its_task_is_told_by_its_nodes() {
+        let g = |types: &[&str]| json!({"nodes": types.iter().map(|t| json!({"type": t})).collect::<Vec<_>>()});
+        assert_eq!(Task::of(&g(&["Sample"])), Task::Create);
+        assert_eq!(Task::of(&g(&["LoadImage", "Sample"])), Task::Edit);
+        assert_eq!(Task::of(&g(&["LoadImage", "SeedVR2Conditioning"])), Task::Upscale);
     }
 
     #[test]
@@ -519,6 +614,8 @@ mod tests {
             name: name.into(),
             family: "MOSS-Image".into(),
             about: about.into(),
+            details: String::new(),
+            task: Task::Create,
             graph: json!({"nodes": []}),
             thumb: thumb.map(<[u8]>::to_vec),
             own: true,

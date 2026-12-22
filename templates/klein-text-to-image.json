@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "FLUX.2 Klein",
-    "about": "A picture from a prompt in four steps, with the distilled 9B model (no negative prompt).",
+    "task": "create",
+    "about": "A picture from a prompt in a few steps, finer than the 4B model.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps. No negative prompt.",
     "added": 1795552363
   },
   "nodes": [

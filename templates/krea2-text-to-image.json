@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "Krea 2",
-    "about": "A picture from a prompt in eight steps with Krea 2 Turbo (int8): illustrative and photographic styles, and mixes of the two.",
+    "task": "create",
+    "about": "Illustrations, photographs and mixes of the two from a prompt.",
+    "details": "Krea 2 Turbo, int8, eight steps.",
     "added": 1795552363
   },
   "nodes": [

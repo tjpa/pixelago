@@ -2,7 +2,9 @@
   "template": {
     "name": "Edit an image, magic prompt",
     "family": "Ideogram 4.6",
-    "about": "Say briefly what to change in a picture: Ideogram's magic prompt looks at it and writes the full edit instruction, then 12 steps with Ideogram 4.6 dev (int8), and Preserve unchanged puts back the pixels the edit didn't change. Pick the picture on Load image.",
+    "task": "edit",
+    "about": "Write a short change; it is expanded into a detailed one by looking at your picture.",
+    "details": "Ideogram's magic prompt (the text encoder with its LoRA), then Ideogram 4.6 dev, int8, 12 steps. Choose the picture on Load image. Preserve unchanged puts back the pixels the edit didn't change.",
     "added": 1795552363
   },
   "nodes": [

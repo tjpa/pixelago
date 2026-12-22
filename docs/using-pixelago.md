@@ -61,6 +61,8 @@ To get a different picture each time, set the seed to change after each run.
 - **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image
   tab. This works for pictures Pixelago saved.
 - **Use a picture as input:** drop it on a **Load image** node, or press **Use as input** in the Image tab.
+- **Start from a template:** press **T** or **Templates** beside the workflow tabs. **Create**, **Edit** and **Upscale**
+  narrow them down, and each card says how much there is to download.
 - **Make your own templates:** **File > Save as template…** keeps a workflow to start from again.
 
 Where things are kept:

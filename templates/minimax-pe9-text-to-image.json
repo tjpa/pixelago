@@ -2,7 +2,10 @@
  "template": {
   "name": "Text to image, prompt expanded (smaller GPUs)",
   "family": "MiniMax-H3",
-  "about": "A short request expanded into a detailed caption by Qwen3.5-9B (W4A8, no thinking: about 5 GB on the GPU), then drawn (2048 × 2048)."
+  "task": "create",
+  "about": "Write a short request; it is expanded into a detailed prompt, then drawn large.",
+  "details": "Qwen3.5-9B (W4A8, no thinking) writes the prompt, using about 5 GB on the GPU; then MiniMax-H3, 2048 × 2048.",
+  "added": 1795882243
  },
  "nodes": [
   {
@@ -10,8 +13,7 @@
    "type": "LoadTextEncoder",
    "inputs": {
     "file": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"
-   },
-    "added": 1795882243
+   }
   },
   {
    "id": 11,

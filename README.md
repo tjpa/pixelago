@@ -57,10 +57,11 @@ The first time it starts, Pixelago:
 
 ## Make your first picture
 
-1. The first time, the templates open by themselves. After that, press **T** to open them.
-2. Choose **Text to image** under MOSS-Image. Pixelago can download this model for you.
+1. The first time, the templates open by themselves. After that, press **T** or **Templates**
+   beside the workflow tabs.
+2. Open the first one, **Z-Image · Text to image**. Pixelago can download this model for you.
 3. Type a prompt in the **Encode text** node.
-4. Press **Run**, or Ctrl+Enter. Pixelago lists the model files you're missing (15.4 GB in all) and offers to download
+4. Press **Run**, or Ctrl+Enter. Pixelago lists the model files you're missing (14.6 GB in all) and offers to download
    them, then starts the run.
 
 The very first run also prepares the engine for your graphics card, which can take a few minutes. Later runs skip

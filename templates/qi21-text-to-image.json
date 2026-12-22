@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "Qwen-Image 2.1",
-    "about": "A picture from a prompt in 25 steps with Qwen-Image 2.1 (int8), the full model: slower than Turbo, with more variety.",
+    "task": "create",
+    "about": "Slower than Turbo, with more variety from one prompt.",
+    "details": "Qwen-Image 2.1, int8, the full model, 25 steps.",
     "added": 1796347042
   },
   "nodes": [

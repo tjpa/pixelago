@@ -2,7 +2,10 @@
  "template": {
   "name": "Text to image, prompt expanded",
   "family": "MiniMax-H3",
-  "about": "A short request expanded into a detailed caption by MiniMax-H3-Image-PE, then drawn (2048 × 2048)."
+  "task": "create",
+  "about": "Write a short request; it is expanded into a detailed prompt, then drawn large.",
+  "details": "MiniMax-H3-Image-PE writes the prompt, for GPUs with more memory; then MiniMax-H3, 2048 × 2048.",
+  "added": 1795882243
  },
  "nodes": [
   {
@@ -10,8 +13,7 @@
    "type": "LoadTextEncoder",
    "inputs": {
     "file": "text_encoders/qwen3.8_27b_minimax_h3_image_pe_w4a8_gptq.safetensors"
-   },
-    "added": 1795882243
+   }
   },
   {
    "id": 11,

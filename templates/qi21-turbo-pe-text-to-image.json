@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image, prompt expanded (Turbo)",
     "family": "Qwen-Image 2.1",
-    "about": "A short request rewritten into a detailed description by Qwen-Image 2.1's prompt expander (Qwen3.5 9B, int8), then drawn in eight steps with Qwen-Image 2.1 Turbo.",
+    "task": "create",
+    "about": "Write a short request; it is expanded into a detailed prompt, then drawn.",
+    "details": "Qwen-Image 2.1's prompt expander (Qwen3.5 9B, int8), then Qwen-Image 2.1 Turbo, eight steps.",
     "added": 1796424129
   },
   "nodes": [

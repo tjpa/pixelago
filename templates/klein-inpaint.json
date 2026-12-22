@@ -2,7 +2,9 @@
   "template": {
     "name": "Inpaint",
     "family": "FLUX.2 Klein",
-    "about": "Redraw only the masked part of a picture from a prompt; the rest stays. The mask is the picture's transparent part: pick the picture on Load image and paint the mask with Paint mask.",
+    "task": "edit",
+    "about": "Paint over part of your picture and say what goes there; the rest stays.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the picture on Load image. Paint the mask with Paint mask; the mask is the picture's transparent part.",
     "added": 1795552363
   },
   "nodes": [

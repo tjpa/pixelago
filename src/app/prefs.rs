@@ -515,7 +515,7 @@ impl App {
             theme::section(ui, g);
             row_bare(ui, |ui| {
                 ui.checkbox(&mut s.templates_on_new, name).on_hover_text(
-                    "The Templates window opens with each new workflow; T or the Templates tab shows it any time",
+                    "The Templates window opens with each new workflow; T or the Templates button beside the workflow tabs shows it any time",
                 );
             });
         }

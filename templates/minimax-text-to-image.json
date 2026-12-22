@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "MiniMax-H3",
-    "about": "A large picture (2048 \u00d7 2048) from a prompt.",
+    "task": "create",
+    "about": "Large, detailed pictures from a prompt. A big download.",
+    "details": "MiniMax-H3, 2048 × 2048.",
     "added": 1795552363
   },
   "nodes": [

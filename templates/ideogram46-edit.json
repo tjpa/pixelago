@@ -2,7 +2,9 @@
   "template": {
     "name": "Edit an image",
     "family": "Ideogram 4.6",
-    "about": "Say what to change in a picture, the rest stays: 12 steps with Ideogram 4.6 dev (int8), then Preserve unchanged puts back the pixels the edit didn't change, so repeated edits don't drift. Pick the picture on Load image; the result keeps its shape and size.",
+    "task": "edit",
+    "about": "Say what to change in your picture; everything else stays exactly as it was.",
+    "details": "Ideogram 4.6 dev, int8, 12 steps. Choose the picture on Load image. Preserve unchanged puts back the pixels the edit didn't change, so repeated edits don't drift. The result keeps the picture's shape and size.",
     "added": 1795552363
   },
   "nodes": [

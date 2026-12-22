@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image (Turbo)",
     "family": "Qwen-Image 2.1",
-    "about": "A picture from a prompt in eight steps with Qwen-Image 2.1 Turbo (int8): photographs, illustration and legible text.",
+    "task": "create",
+    "about": "Quick photographs, illustration and readable text from a prompt.",
+    "details": "Qwen-Image 2.1 Turbo, int8, eight steps.",
     "added": 1796347042
   },
   "nodes": [

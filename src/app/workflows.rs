@@ -413,6 +413,7 @@ impl App {
         let mut pick: Option<u64> = None;
         let mut close: Option<u64> = None;
         let mut add = false;
+        let mut templates = false;
         let overflow = self.wfs.max_offset > 0.5;
         egui::Panel::top("workflows")
             .exact_size(34.0)
@@ -437,7 +438,9 @@ impl App {
                 // the tabs, then + right after the last (at the strip's end once they overflow), then (overflowing) the
                 // list at the right. The strip scrolls sideways with the wheel or a trackpad; a fade at an edge says
                 // there are more tabs beyond it
-                let controls = if overflow { 26.0 + 6.0 } else { 0.0 };
+                // (Templates at the strip's end)
+                const TEMPLATES_W: f32 = 84.0;
+                let controls = TEMPLATES_W + if overflow { 26.0 + 6.0 } else { 0.0 };
                 let strip = Rect::from_min_max(full.min, pos2(full.max.x - controls - 30.0, full.max.y));
                 let ctl = Rect::from_min_max(pos2(full.max.x - controls, full.min.y), full.max);
 
@@ -646,6 +649,13 @@ impl App {
                         .layout(Layout::right_to_left(Align::Center)),
                 );
                 c.spacing_mut().item_spacing.x = 2.0;
+                templates = c
+                    .add(theme::ghost("Templates"))
+                    .on_hover_text(format!(
+                        "Workflows to start from ({})",
+                        crate::keys::label(crate::keys::Action::Templates)
+                    ))
+                    .clicked();
                 if overflow {
                     let list = icon_button(&mut c, Icon::List, true, "Every open workflow");
                     egui::Popup::menu(&list)
@@ -731,6 +741,9 @@ impl App {
         }
         if add {
             self.new_workflow();
+        }
+        if templates {
+            self.show_templates(!self.tpl.shown);
         }
         self.close_question(root.ctx());
     }

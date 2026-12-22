@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "Ideogram 4.6",
-    "about": "A picture from a prompt in 12 steps with Ideogram 4.6 dev (int8), strong at lettering: put the words to show in quotes.",
+    "task": "create",
+    "about": "Posters, signs and lettering from a prompt. Put the words to show in quotes.",
+    "details": "Ideogram 4.6 dev, int8, 12 steps.",
     "added": 1795552363
   },
   "nodes": [

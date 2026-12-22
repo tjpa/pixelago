@@ -2,7 +2,9 @@
   "template": {
     "name": "Text to image",
     "family": "Z-Image",
-    "about": "A picture from a prompt in eight steps with Z-Image Turbo (int8): sharp, photographic, and good at text in pictures.",
+    "task": "create",
+    "about": "Sharp, photographic pictures from a prompt. Quick, and good at text in pictures.",
+    "details": "Z-Image Turbo, int8, eight steps.",
     "added": 1795552363
   },
   "nodes": [

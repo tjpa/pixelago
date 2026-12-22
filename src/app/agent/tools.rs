@@ -157,7 +157,7 @@ impl App {
         let ts: Vec<Value> = self
             .all_templates()
             .iter()
-            .map(|t| json!({"family": t.family, "name": t.name, "about": t.about}))
+            .map(|t| json!({"family": t.family, "name": t.name, "about": t.about, "details": t.details}))
             .collect();
         now(json!({ "templates": ts }))
     }

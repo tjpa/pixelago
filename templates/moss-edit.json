@@ -2,7 +2,9 @@
   "template": {
     "name": "Edit an image",
     "family": "MOSS-Image",
-    "about": "Say what to change in a picture; the rest stays. Pick it on Load image.",
+    "task": "edit",
+    "about": "Say what to change in your picture; the rest stays.",
+    "details": "MOSS-Image, int8, with its edit LoRA. Choose the picture on Load image.",
     "added": 1795552363
   },
   "nodes": [

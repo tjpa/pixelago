@@ -2,7 +2,9 @@
   "template": {
     "name": "Edit an image",
     "family": "FLUX.2 Klein",
-    "about": "Say what to change in a picture, the rest stays: four steps with the distilled 9B model. Pick it on Load image.",
+    "task": "edit",
+    "about": "Say what to change in your picture; the rest stays. Finer than the 4B model.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the picture on Load image.",
     "added": 1795552363
   },
   "nodes": [
