@@ -779,12 +779,18 @@ pub fn value_widget(
             let r = choice_box(ui, id, width, shown, color, Some(320.0), |ui, least| {
                 // (the list is what the engine has; a picture on this computer is chosen in the system's dialog)
                 if u.image {
-                    let row = crate::theme::selectable(false, "Choose from this computer…");
-                    if ui.add(row.min_size(egui::vec2(least, 0.0))).clicked() {
+                    // (a button as elsewhere: a list's own style leaves out the frame, and it read as a heading)
+                    let clicked = ui
+                        .scope(|ui| {
+                            ui.set_style(ui.ctx().global_style());
+                            ui.button("Choose from this computer…").clicked()
+                        })
+                        .inner;
+                    if clicked {
                         out.choose = true;
                         ui.close();
                     }
-                    ui.separator();
+                    ui.add_space(4.0);
                 }
                 match list {
                     Some(l) if !l.is_empty() => {
