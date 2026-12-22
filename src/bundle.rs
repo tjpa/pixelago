@@ -195,6 +195,19 @@ pub fn kernels_cached() -> bool {
     std::fs::read_dir(crate::dirs::pixelago_cache().join("kernels")).is_ok_and(|mut d| d.next().is_some())
 }
 
+/// The models folder offered when the person has none: `Pixelago/models` in the home folder (made when it is chosen).
+pub fn new_models_folder() -> PathBuf {
+    home().join("Pixelago").join("models")
+}
+
+/// A path as shown to the person: the home folder as `~` (whole on Windows, where `~` means nothing).
+pub fn shown_path(p: &Path) -> String {
+    match p.strip_prefix(home()) {
+        Ok(rest) if !cfg!(windows) && !home().as_os_str().is_empty() => Path::new("~").join(rest).display().to_string(),
+        _ => p.display().to_string(),
+    }
+}
+
 /// Models folders already on this machine (a `models` folder holding `diffusion_models` or `checkpoints`, as other
 /// image tools keep them): in the home folder, and in any folder up to two levels below it (hidden ones skipped, but
 /// `.config`), so `~/Documents/<app>/models` is found too.
@@ -236,6 +249,16 @@ pub fn models_folders() -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_models_folder_is_in_the_home_folder() {
+        let p = new_models_folder();
+        assert!(p.starts_with(home()) && p.ends_with("Pixelago/models"));
+        #[cfg(not(windows))]
+        assert_eq!(shown_path(&p), "~/Pixelago/models");
+        let elsewhere = std::path::Path::new("/somewhere/models");
+        assert_eq!(shown_path(elsewhere), elsewhere.display().to_string());
+    }
 
     #[test]
     fn ports() {

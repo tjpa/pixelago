@@ -304,7 +304,7 @@ impl App {
     }
 
     /// The tab shown holds a graph the person opened or made (as one opened before the engine answered): what the
-    /// app opens by itself as it starts, the stored workflows or the first preset, does not take its place.
+    /// app opens by itself as it starts, the stored workflows or the Templates window, does not take its place.
     pub(super) fn holds_a_graph(&self) -> bool {
         !self.pristine() || !self.tab().graph.nodes.is_empty()
     }
@@ -843,6 +843,16 @@ impl App {
             );
             return false;
         };
+        // (only empty tabs never named: nothing to reopen, as on a first start)
+        let blank = |t: &SavedTab| {
+            t.name.is_none()
+                && t.saved.is_none()
+                && EGraph::from_file(&t.graph, &self.cat)
+                    .is_ok_and(|g| g.nodes.is_empty() && g.notes.is_empty() && g.groups.is_empty())
+        };
+        if lost == 0 && tabs.iter().all(blank) {
+            return false;
+        }
         let mut ids = Vec::new();
         for t in tabs {
             let Ok(g) = EGraph::from_file(&t.graph, &self.cat) else {
@@ -1043,6 +1053,38 @@ mod tests {
         assert_eq!(names(&a), ["dropped", "stored", "other"]);
         assert_eq!(a.tab().doc.name.as_deref(), Some("dropped"));
         assert_eq!(a.tab().graph.nodes.len(), 1, "its graph as it was");
+    }
+
+    /// A session of nothing but an empty, unnamed tab (closed before a template was chosen) is no session to reopen;
+    /// a named one is.
+    #[test]
+    fn an_empty_session_is_nothing_to_reopen() {
+        let mut a = app();
+        assert!(!a.restore_from(r#"{"active":0,"tabs":[{"name":null,"graph":{"nodes":[]}}]}"#));
+        assert!(a.restore_from(r#"{"active":0,"tabs":[{"name":"plan","graph":{"nodes":[]}}]}"#));
+        assert_eq!(a.tab().doc.name.as_deref(), Some("plan"));
+    }
+
+    /// A first start shows the templates over an empty tab, but not over a graph opened meanwhile, nor when they are
+    /// turned off.
+    #[test]
+    fn a_first_start_offers_the_templates() {
+        let mut a = app();
+        a.offer_templates();
+        assert!(a.tpl.shown && a.tab().graph.nodes.is_empty());
+
+        let mut a = app();
+        a.open_value(
+            Some("dropped".into()),
+            &serde_json::json!({"nodes": [{"id": 1, "type": "X", "inputs": {}}]}),
+        );
+        a.offer_templates();
+        assert!(!a.tpl.shown);
+
+        let mut a = app();
+        a.shell.settings.templates_on_new = false;
+        a.offer_templates();
+        assert!(!a.tpl.shown);
     }
 
     /// Save on a graph that was never the engine's (a file dropped on the window, named after the file) asks before

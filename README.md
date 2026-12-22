@@ -51,13 +51,13 @@ your home folder and doesn't need `sudo`.
 
 The first time it starts, Pixelago:
 
-1. asks for your models folder. An empty folder is fine, and so is a ComfyUI models folder you already have;
+1. asks where to keep its models. It suggests a new folder, or a ComfyUI models folder if it finds one you already have;
 2. offers to download NVIDIA's CUDA 13 libraries (about 460 MB) if you don't have them. They go in Pixelago's own
    folder, and your driver isn't touched.
 
 ## Make your first picture
 
-1. Press **T** to open the templates.
+1. The first time, the templates open by themselves. After that, press **T** to open them.
 2. Choose **Text to image** under MOSS-Image. Pixelago can download this model for you.
 3. Type a prompt in the **Encode text** node.
 4. Press **Run**, or Ctrl+Enter. Pixelago lists the model files you're missing (15.4 GB in all) and offers to download

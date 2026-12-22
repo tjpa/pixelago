@@ -917,6 +917,8 @@ impl App {
                 self.tab_mut().canvas.zoom_to(z, at);
             }
             self.canvas_notes(ui);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.models_folder_button(ui);
         });
     }
 

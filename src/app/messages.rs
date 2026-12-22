@@ -380,17 +380,21 @@ impl App {
         }
     }
 
-    /// The graph shown once the engine is there: the workflows open last time (once), else the first preset; a test
-    /// run's graph.
+    /// Nothing was open last time: the templates to start from, unless a graph is open already (one dropped on the
+    /// window while the engine started) or they are turned off in Preferences.
+    pub(super) fn offer_templates(&mut self) {
+        if !self.holds_a_graph() && self.shell.settings.templates_on_new {
+            self.show_templates(true);
+        }
+    }
+
+    /// What is shown once the engine is there: the workflows open last time (once), else the templates to start from
+    /// (unless turned off in Preferences), over an empty tab; a test run's graph.
     fn open_first_graph(&mut self) {
-        // the workflows open last time (once), else the first preset
         if !self.test.any() && !self.wfs.restored {
-            // (the first preset only into an empty tab: a graph opened while the engine started is not replaced)
-            if !self.restore_session() && !self.holds_a_graph() {
-                let first = self.first_template();
-                self.load_json(&first);
-                self.tab_mut().doc.saved = self.tab_mut().graph.clone();
-                self.opened();
+            // (not over a graph opened while the engine started)
+            if !self.restore_session() {
+                self.offer_templates();
             }
         } else if self.test.any() && self.tab().graph.nodes.is_empty() {
             if self.test.bench {
@@ -421,6 +425,7 @@ impl App {
                 if let Some(id) = self.test.select {
                     self.tab_mut().canvas.selected.insert(id);
                     self.right_tab = Tab::Node;
+                    self.shell.settings.right_open = true;
                 }
             }
         }

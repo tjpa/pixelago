@@ -49,6 +49,12 @@ pub struct Shell {
     /// what the bundled engine waits on, and CUDA's libraries being fetched
     #[cfg(not(target_arch = "wasm32"))]
     pub setup: Setup,
+    /// the models folders found on this machine as the window asking for one opened
+    #[cfg(not(target_arch = "wasm32"))]
+    pub found: Vec<std::path::PathBuf>,
+    /// why the models folder chosen could not be used
+    #[cfg(not(target_arch = "wasm32"))]
+    pub folder_error: String,
     #[cfg(not(target_arch = "wasm32"))]
     pub fetch: Option<crate::cuda_fetch::Fetch>,
     /// the engine this app started ended by itself: the status bar offers to start it again
@@ -112,6 +118,10 @@ impl Shell {
             note: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
             setup: Setup::None,
+            #[cfg(not(target_arch = "wasm32"))]
+            found: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            folder_error: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
             fetch: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -195,8 +205,7 @@ impl App {
         use crate::bundle;
         let Some(b) = bundle::find() else { return };
         if self.shell.settings.models_dir.trim().is_empty() {
-            self.shell.setup = Setup::Models;
-            self.set_status("Choose your models folder to start the engine.", false);
+            self.ask_models_folder();
             return;
         }
         // the driver before CUDA's libraries: without one they would be fetched for nothing

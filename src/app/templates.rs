@@ -258,7 +258,7 @@ impl App {
         }
     }
 
-    /// The template opened when there is nothing to restore: Pixelago's first.
+    /// The workflow a test run opens when it names none: Pixelago's first template.
     pub(super) fn first_template(&mut self) -> String {
         templates::built_in()
             .first()

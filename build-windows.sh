@@ -74,8 +74,8 @@ Needs: Windows 10 or 11 (x86-64), an NVIDIA GPU with driver 580 or newer. NVIDIA
 installed (a CUDA 13 toolkit); if not, the app offers to fetch them (about 440 MB) into
 %LOCALAPPDATA%\pixelago\cuda-13.
 
-At first start the app asks for your models folder (one another image tool already uses works). It starts its engine when none
-answers and stops it when it quits. Images go to your Pictures folder's Pixelago; graphs and inputs to
+At first start the app asks where to keep its models: a new folder, or a models folder you already have. It downloads
+models as you need them. It starts its engine when none answers and stops it when it quits. Images go to your Pictures folder's Pixelago; graphs and inputs to
 %LOCALAPPDATA%\pixelago.
 
 Pixelago is free software (GPL-3.0-or-later). Its licence, and those of what is built into it, are in the licences

@@ -22,7 +22,8 @@ downloaded it from the page above, choose **More info**, then **Run anyway**.
 
 ## The first start
 
-Pixelago asks for your models folder. An empty folder is fine, and so is a ComfyUI models folder you already have.
+Pixelago asks where to keep its models. It suggests a new folder, or a ComfyUI models folder if it finds one you already
+have.
 
 If you don't have NVIDIA's CUDA 13 libraries, it offers to download them (about 440 MB) into its own folder. The first
 run then prepares the engine for your graphics card, which can take a few minutes. Later runs skip that.

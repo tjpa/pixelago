@@ -143,6 +143,11 @@ impl App {
             self.tab_mut().image = Some((tex, size, format!("{folder}/{name}")));
             self.tab_mut().image_png = Some((name, png));
             self.right_tab = Tab::Image;
+            // (asked for by name, so shown even with the sidebar closed)
+            if !self.shell.settings.right_open {
+                self.shell.settings.right_open = true;
+                self.store_settings();
+            }
             return;
         }
         let tex = ctx.load_texture(format!("{folder}/{name}@{max}"), color, TextureOptions::LINEAR);

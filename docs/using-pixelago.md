@@ -8,6 +8,7 @@ New here? Start with [your first picture](../README.md#make-your-first-picture),
 - **The left panel** has tabs for Nodes, Models, Inputs, Workflows, Variables and the Assistant.
 - **The right panel** shows the selected node's properties, the latest picture, the queue, your outputs, and the
   workflow as JSON.
+  Both panels start closed: click an icon at either edge to open one, and again to close it.
 - **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
   one. **Console** shows the engine's messages.
 
