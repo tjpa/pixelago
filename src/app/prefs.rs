@@ -108,7 +108,7 @@ impl Sec {
                 "Minimap",
                 "Navigation",
                 "Zoom sensitivity",
-                "Keep the graph still when the left sidebar opens or closes",
+                "Keep the workflow still when the left sidebar opens or closes",
                 "Selection",
                 "Toolbar above the selection",
                 "Grid",
@@ -705,7 +705,7 @@ impl App {
             (
                 "Minimap",
                 &mut s.minimap,
-                "An overview of the graph at the canvas's bottom right",
+                "An overview of the workflow at the canvas's bottom right",
             ),
         ] {
             if hit(q, g, name) {
@@ -715,7 +715,7 @@ impl App {
             }
         }
         let g = "Navigation";
-        let keep = "Keep the graph still when the left sidebar opens or closes";
+        let keep = "Keep the workflow still when the left sidebar opens or closes";
         if hit(q, g, "Zoom sensitivity") || hit(q, g, keep) {
             theme::section(ui, g);
         }
@@ -728,7 +728,7 @@ impl App {
         if hit(q, g, keep) {
             row_bare(ui, |ui| {
                 ui.checkbox(&mut s.graph_stays, keep)
-                    .on_hover_text("Off: the graph moves with the canvas's left edge");
+                    .on_hover_text("Off: the workflow moves with the canvas's left edge");
             });
         }
         let g = "Selection";
@@ -980,7 +980,7 @@ impl App {
             note(
                 ui,
                 &format!(
-                    "Kept for this address ({url}). An engine listening beyond its own machine writes its token to .token in its graphs folder, or reads it from the file given with --token."
+                    "Kept for this address ({url}). An engine listening beyond its own machine writes its token to .token in its workflows folder, or reads it from the file given with --token."
                 ),
             );
             if send {

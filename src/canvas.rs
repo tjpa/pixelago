@@ -2222,7 +2222,7 @@ impl Canvas {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             if bar_icon(ui, BarIcon::Fit, true)
-                                .on_hover_text("Fit the graph in view (F)")
+                                .on_hover_text("Fit the workflow in view (F)")
                                 .clicked()
                             {
                                 fit = true;
@@ -2272,7 +2272,7 @@ impl Canvas {
                                     }
                                 }
                                 ui.separator();
-                                if ui.button("Fit the graph").clicked() {
+                                if ui.button("Fit the workflow").clicked() {
                                     fit = true;
                                     ui.close();
                                 }

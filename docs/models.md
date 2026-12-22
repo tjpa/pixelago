@@ -11,7 +11,7 @@ models/
 └── vae/
 ```
 
-You rarely need to do this by hand. Run a template, and Pixelago lists the files you're missing and offers to download
+You rarely need to do this by hand. Open a template, and Pixelago lists the files you're missing and offers to download
 them. Each Hugging Face page has the model's licence; read it before you download.
 
 Three files need a Hugging Face account, because their makers ask you to accept a licence first: FLUX.2 Klein 9B's

@@ -137,7 +137,7 @@ pub const DEFS: [Def; 26] = [
     ),
     def(Action::Group, "group", "Edit", "Group the selection", k(CMD, Key::G)),
     def(Action::Run, "run", "Run", "Run", k(CMD, Key::Enter)),
-    def(Action::Fit, "fit", "View", "Fit the graph", k(NONE, Key::F)),
+    def(Action::Fit, "fit", "View", "Fit the workflow", k(NONE, Key::F)),
     def(Action::ZoomIn, "zoom_in", "View", "Zoom in", None),
     def(Action::ZoomOut, "zoom_out", "View", "Zoom out", None),
     def(Action::ZoomReset, "zoom_reset", "View", "Zoom to 100%", None),

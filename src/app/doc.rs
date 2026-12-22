@@ -95,7 +95,7 @@ impl App {
                 self.set_graph(g, true);
                 self.tab_mut().doc.saved = self.tab_mut().graph.clone();
                 self.changed();
-                self.set_status(&format!("Opened {}.", name.as_deref().unwrap_or("a graph")), false);
+                self.set_status(&format!("Opened {}.", name.as_deref().unwrap_or("a workflow")), false);
                 self.tab_mut().doc.name = name;
             }
             Err(e) => self.cannot_open(name.as_deref(), &e, Some(v)),
@@ -214,7 +214,7 @@ impl App {
             let mut open = true;
             let mut pick = None;
             // (in the middle, as the app's other windows are: left to itself it opens over the menu bar)
-            let shown = egui::Window::new("Open a graph")
+            let shown = egui::Window::new("Open a workflow")
                 .open(&mut open)
                 .collapsible(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
@@ -237,7 +237,7 @@ impl App {
                             });
                         }
                         Some(_) => {
-                            ui.weak("No graphs saved yet.");
+                            ui.weak("No workflows saved yet.");
                         }
                         None => {
                             ui.weak("Asking the engine…");
@@ -262,7 +262,7 @@ impl App {
         if self.tab().doc.save_window {
             let mut open = true;
             let mut go = false;
-            let shown = egui::Window::new("Save the graph as")
+            let shown = egui::Window::new("Save the workflow as")
                 .open(&mut open)
                 .collapsible(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
@@ -279,13 +279,13 @@ impl App {
                     if (r.lost_focus() || r.has_focus()) && ui.input(|i| i.key_pressed(Key::Enter)) {
                         go = true;
                     }
-                    ui.small("Letters, digits, spaces, - _ and . (not first). A graph of that name is replaced.");
+                    ui.small("Letters, digits, spaces, - _ and . (not first). A workflow of that name is replaced.");
                     if let Some(names) = self.shared.files.get("graphs")
                         && names.iter().any(|n| n == self.tab().doc.save_name.trim())
                     {
                         ui.colored_label(
                             crate::theme::err_text(),
-                            "A graph of this name exists: saving replaces it.",
+                            "A workflow of this name exists: saving replaces it.",
                         );
                     }
                     if ui.button("Save").clicked() {

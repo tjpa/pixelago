@@ -241,7 +241,7 @@ impl App {
         self.load_json(&t.graph.to_string());
         // (a template as it comes has nothing to save)
         self.tab_mut().doc.saved = self.tab_mut().graph.clone();
-        self.opened();
+        self.opened_now();
         self.set_status(&format!("Opened the template {}.", t.name), false);
     }
 
@@ -288,6 +288,7 @@ impl App {
                 self.tab_mut().canvas.selected = ids.iter().copied().collect();
                 self.set_status(&format!("Added the template {} ({} nodes).", pl.name, ids.len()), false);
                 self.sync_json();
+                self.tab_mut().look_for_models = true;
             }
             Ok(_) => {}
             Err(e) => self.set_status(&format!("Cannot add the template: {e}"), true),

@@ -193,11 +193,11 @@ impl App {
             return;
         }
         if !self.live.problems.is_empty() || !self.tab().canvas.graph_problems.is_empty() {
-            self.live_waits("Live: waiting for the graph's problems to be fixed.");
+            self.live_waits("Live: waiting for the workflow's problems to be fixed.");
             return;
         }
         if !self.missing_models().is_empty() {
-            self.live_waits("Live: waiting for model files the engine lacks (Run fetches them).");
+            self.live_waits("Live: waiting for model files the engine lacks (Run offers to download them).");
             return;
         }
         // the tab's runs still waiting give way to this one; its running one too, if so preferred

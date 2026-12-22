@@ -377,7 +377,7 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(self.connected, theme::ghost("Refresh"))
-                    .on_hover_text("List the graphs folder again")
+                    .on_hover_text("List the saved workflows again")
                     .clicked()
                 {
                     self.shared.want_files.insert("graphs".into());

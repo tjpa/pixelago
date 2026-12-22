@@ -460,9 +460,9 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn open_file_dialog(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Open a graph or an image")
+            .set_title("Open a workflow or an image")
             .add_filter(
-                "Graph or image",
+                "Workflow or image",
                 &[&["json"][..], &crate::picture::EXTENSIONS[..]].concat(),
             )
             .pick_file()
@@ -518,7 +518,10 @@ impl App {
     /// browser's Save dialog where it has one, else as a download.
     #[cfg(target_arch = "wasm32")]
     pub(super) fn export_graph(&mut self, ctx: &egui::Context) {
-        let name = format!("{}.json", self.tab().doc.name.clone().unwrap_or_else(|| "graph".into()));
+        let name = format!(
+            "{}.json",
+            self.tab().doc.name.clone().unwrap_or_else(|| "workflow".into())
+        );
         let text = serde_json::to_string_pretty(&self.stacked().to_file(&self.cat)).unwrap_or_default();
         crate::webfile::save(ctx, &name, &text);
     }
@@ -545,11 +548,14 @@ impl App {
     /// Writes the graph (with its layout) to a .json file anywhere on disk.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn export_graph(&mut self, _ctx: &egui::Context) {
-        let name = format!("{}.json", self.tab().doc.name.clone().unwrap_or_else(|| "graph".into()));
+        let name = format!(
+            "{}.json",
+            self.tab().doc.name.clone().unwrap_or_else(|| "workflow".into())
+        );
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Export the graph")
+            .set_title("Export the workflow")
             .set_file_name(&name)
-            .add_filter("Graph", &["json"])
+            .add_filter("Workflow", &["json"])
             .save_file()
         {
             let text = serde_json::to_string_pretty(&self.stacked().to_file(&self.cat)).unwrap_or_default();

@@ -1,12 +1,14 @@
-//! Models a graph needs that are not in the engine's models folder: a window lists each missing file (its folder,
+//! Models a workflow needs that are not in the engine's models folder: a window lists each missing file (its folder,
 //! the node using it, its size), with a box to tick for each file Pixelago should fetch, a choice of the other files
 //! Pixelago knows for that input (another size or variant), a file already there to use instead, and a link to copy
 //! for a file the user fetches themselves. A gated file (its model's licence is accepted on Hugging Face, signed in) is
 //! never fetched, and no sign-in is asked for: its row says what to do, with links to the licence and the file. The list is asked of the engine again every few seconds, so a file put in
 //! the folder by hand is ticked off as it arrives, however it got there; once all are there, the run it was opened for
-//! starts (unless "Run when all are here" is unticked).
+//! starts (unless "Run when ready" is unticked).
 //!
-//! It opens when Run finds a file missing from the engine's lists, or when the engine refuses a job for one. An
+//! It opens when a workflow or template that lacks some is opened, when Run finds a file missing from the engine's
+//! lists, or when the engine refuses a job for one. Each open workflow has its own: a run it was opened for starts in
+//! that workflow, whichever is shown by then. An
 //! engine of protocol 18 fetches the files itself, wherever it runs (`fetches`); with an older one the fetch is the
 //! native app's, and only where it knows the engine's models folder (its own engine, or an engine command with
 //! `--models`); elsewhere each file has its link to copy.
@@ -25,11 +27,16 @@ pub struct Row {
     folder: String,
     title: String,
     pub(super) file: String,
+    /// the other nodes' inputs that name the same file
+    also: Vec<(u32, String)>,
     /// Pixelago fetches it (else the user puts it there)
     fetch: bool,
 }
 
+/// What one open workflow lacks.
 pub struct Need {
+    /// the workflow's tab
+    pub(super) tab: u64,
     rows: Vec<Row>,
     /// run the graph once every file is there
     run_after: bool,
@@ -38,6 +45,22 @@ pub struct Need {
     next_poll: f64,
     #[cfg(not(target_arch = "wasm32"))]
     fetch: Option<crate::model_fetch::Fetch>,
+}
+
+impl Need {
+    /// Adds `r`: a file already listed takes its input too, an input already listed is left as it is.
+    fn add(&mut self, r: Row) {
+        let has = |x: &Row| {
+            (x.node, &x.input) == (r.node, &r.input) || x.also.iter().any(|(n, i)| (*n, i) == (r.node, &r.input))
+        };
+        if self.rows.iter().any(has) {
+            return;
+        }
+        match self.rows.iter_mut().find(|x| x.file == r.file) {
+            Some(x) => x.also.push((r.node, r.input)),
+            None => self.rows.push(r),
+        }
+    }
 }
 
 /// "15.4 GB", "249 MB".
@@ -102,9 +125,25 @@ impl App {
         None
     }
 
+    /// What the workflow shown lacks.
+    pub(super) fn need(&self) -> Option<&Need> {
+        self.needs.iter().find(|n| n.tab == self.here())
+    }
+
+    pub(super) fn need_mut(&mut self) -> Option<&mut Need> {
+        let here = self.here();
+        self.needs.iter_mut().find(|n| n.tab == here)
+    }
+
     /// The model files the graph Run would send names that the engine's lists (as it last sent them) lack. A
     /// folder not listed yet is asked for, and the engine judges it.
     pub(super) fn missing_models(&mut self) -> Vec<Row> {
+        self.missing_and_listed().0
+    }
+
+    /// `missing_models`, and whether every folder it looked in is listed.
+    fn missing_and_listed(&mut self) -> (Vec<Row>, bool) {
+        let mut listed = true;
         let (g, _) = self.tab().graph.to_run(&self.cat, &self.shared.outer);
         let mut out = vec![];
         for n in &g.nodes {
@@ -125,11 +164,12 @@ impl App {
                     Some(_) => {}
                     None => {
                         self.shared.want_files.insert(folder.to_string());
+                        listed = false;
                     }
                 }
             }
         }
-        out
+        (out, listed)
     }
 
     /// The engine refused a job: its missing-model problems, as rows.
@@ -160,86 +200,141 @@ impl App {
             folder: folder.into(),
             title,
             file: file.into(),
+            also: vec![],
             fetch: fetchable(file).is_some(),
         }
     }
 
-    /// Shows the window for `rows` (a run waits on them), keeping a fetch under way.
+    /// Shows the window for `rows`, which a run waits on, keeping a fetch under way.
     pub(super) fn need_models(&mut self, rows: Vec<Row>, now: f64) {
-        let n = rows.len();
-        match &mut self.need {
-            Some(need) => {
-                for r in rows {
-                    if !need.rows.iter().any(|x| x.node == r.node && x.input == r.input) {
-                        need.rows.push(r);
-                    }
-                }
-                need.shown = true;
-                need.run_after = true;
-            }
-            None => {
-                self.need = Some(Need {
-                    rows,
-                    run_after: true,
-                    shown: true,
-                    next_poll: now,
-                    #[cfg(not(target_arch = "wasm32"))]
-                    fetch: None,
-                })
-            }
+        self.show_need(rows, true, now);
+    }
+
+    /// Shows the window for `rows`; `run`: once they are here the workflow runs (left as it is when a run already
+    /// waits).
+    fn show_need(&mut self, rows: Vec<Row>, run: bool, now: f64) {
+        let tab = self.here();
+        if self.need().is_none() {
+            self.needs.push(Need {
+                tab,
+                rows: vec![],
+                run_after: false,
+                shown: true,
+                next_poll: now,
+                #[cfg(not(target_arch = "wasm32"))]
+                fetch: None,
+            });
         }
+        let Some(need) = self.need_mut() else { return };
+        for r in rows {
+            need.add(r);
+        }
+        need.shown = true;
+        need.run_after |= run;
+        let n = need.rows.len();
         self.set_status(
             &format!(
-                "{} missing: see the window.",
-                crate::words::count(n, "model file is", "model files are")
+                "This workflow needs {} you don't have.",
+                crate::words::count(n, "model", "models")
             ),
-            true,
+            false,
         );
+    }
+
+    /// A workflow just opened is looked over once the engine's lists are known: what it lacks is offered.
+    fn look_over_opened(&mut self, now: f64) {
+        if !self.tab().look_for_models || !self.connected || self.catalog.is_empty() {
+            return;
+        }
+        let (rows, listed) = self.missing_and_listed();
+        if !listed {
+            return;
+        }
+        self.tab_mut().look_for_models = false;
+        if !rows.is_empty() {
+            self.show_need(rows, false, now);
+        }
     }
 
     fn present(&self, r: &Row) -> bool {
         self.shared.files.get(&r.folder).is_some_and(|l| l.contains(&r.file))
     }
 
-    /// Once a frame: the lists asked again while files are awaited; the run once all are there; the window.
+    /// Once a frame: a workflow just opened looked over; the lists asked again while files are awaited; what waited on
+    /// them once all are there; the window.
     pub(super) fn models_frame(&mut self, ctx: &egui::Context, now: f64) {
-        let Some(need) = &mut self.need else { return };
-        if now >= need.next_poll {
-            need.next_poll = now + 2.0;
-            let folders: std::collections::BTreeSet<String> = need.rows.iter().map(|r| r.folder.clone()).collect();
-            if let Some(c) = &mut self.conn
-                && self.connected
-            {
-                for f in folders {
-                    c.send(&ClientMsg::ListFiles { folder: f });
+        self.look_over_opened(now);
+        // (a workflow closed needs nothing, nor does a node deleted or given another file)
+        let tabs = &self.tabs;
+        self.needs.retain_mut(|n| {
+            let Some(t) = tabs.iter().find(|t| t.id == n.tab) else {
+                return false;
+            };
+            let names = |id: u32, input: &str, file: &str| {
+                t.graph.node(id).is_some_and(|n| match n.lits.get(input) {
+                    Some(Input::Text(f)) => f == file,
+                    // (it comes from elsewhere: a wire, a name)
+                    _ => true,
+                })
+            };
+            n.rows.retain_mut(|r| {
+                let file = r.file.clone();
+                r.also.retain(|(id, i)| names(*id, i, &file));
+                if names(r.node, &r.input, &file) {
+                    return true;
                 }
+                // (another node still names it)
+                let Some((id, i)) = r.also.pop() else { return false };
+                (r.node, r.input) = (id, i);
+                true
+            });
+            !n.rows.is_empty()
+        });
+        if self.needs.is_empty() {
+            return;
+        }
+        let mut folders = std::collections::BTreeSet::new();
+        for need in self.needs.iter_mut().filter(|n| now >= n.next_poll) {
+            need.next_poll = now + 2.0;
+            folders.extend(need.rows.iter().map(|r| r.folder.clone()));
+        }
+        if let Some(c) = &mut self.conn
+            && self.connected
+        {
+            for f in folders {
+                c.send(&ClientMsg::ListFiles { folder: f });
             }
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        let need = self.need.as_ref().expect("need");
-        let all = need.rows.iter().all(|r| self.present(r));
-        let fetching = self.need_fetching();
-        if all && !fetching {
-            let run = need.run_after;
-            self.need = None;
-            if run {
-                self.set_status("The models are in place: running.", false);
-                self.run(now);
-            } else {
-                self.set_status("The models are in place.", false);
-            }
-            return;
+        let ready: Vec<(u64, bool)> = self
+            .needs
+            .iter()
+            .filter(|n| n.rows.iter().all(|r| self.present(r)) && !self.fetching(n))
+            .map(|n| (n.tab, n.run_after))
+            .collect();
+        for (tab, run) in ready {
+            self.needs.retain(|n| n.tab != tab);
+            // (in its own workflow, whichever is shown)
+            self.lend(tab, |a| {
+                if run {
+                    a.set_status("The models are in place: running.", false);
+                    a.run(now);
+                } else {
+                    a.set_status("The models are in place: ready to run.", false);
+                }
+            });
         }
+        let Some(need) = self.need() else { return };
         if !need.shown {
             let engine: Vec<&pixelago_protocol::FetchItem> = self
-                .need_engine_fetches()
+                .engine_fetches_of(need)
                 .filter(|f| super::fetches::under_way(f))
                 .collect();
             if !engine.is_empty() {
                 let (done, total) = engine
                     .iter()
                     .fold((0, 0), |(d, t), f| (d + f.done, t + f.size.unwrap_or(0)));
-                self.tab_mut().status = format!("Fetching models: {} of {}", size(done), size(total));
+                self.tab_mut().status = format!("Downloading models: {} of {}", size(done), size(total));
                 self.tab_mut().error = false;
                 return;
             }
@@ -256,12 +351,11 @@ impl App {
         self.models_window(ctx, now);
     }
 
-    /// The engine's fetches of the files the window lists (protocol 18).
-    fn need_engine_fetches(&self) -> impl Iterator<Item = &pixelago_protocol::FetchItem> {
-        let paths: Vec<&'static str> = self
-            .need
+    /// The engine's fetches of the files `need` lists (protocol 18).
+    fn engine_fetches_of(&self, need: &Need) -> impl Iterator<Item = &pixelago_protocol::FetchItem> {
+        let paths: Vec<&'static str> = need
+            .rows
             .iter()
-            .flat_map(|n| &n.rows)
             .filter_map(|r| fetchable(&r.file))
             .map(|d| d.file)
             .collect();
@@ -271,15 +365,14 @@ impl App {
             .filter(move |f| paths.contains(&f.path.as_str()))
     }
 
-    /// Files the window lists are being fetched (by the engine, or by this app).
-    fn need_fetching(&self) -> bool {
-        if self.need_engine_fetches().any(super::fetches::under_way) {
+    /// Files `need` lists are being fetched (by the engine, or by this app).
+    fn fetching(&self, need: &Need) -> bool {
+        if self.engine_fetches_of(need).any(super::fetches::under_way) {
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(need) = &self.need {
-            return need.fetch.as_ref().is_some_and(|f| !f.progress().finished);
-        }
+        return need.fetch.as_ref().is_some_and(|f| !f.progress().finished);
+        #[cfg(target_arch = "wasm32")]
         false
     }
 
@@ -293,7 +386,7 @@ impl App {
             let said = match f.state {
                 S::Waiting => (format!("waiting · {}", size(total)), theme::faint()),
                 S::Resuming => (
-                    format!("carrying on from {} fetched before", size(f.done)),
+                    format!("carrying on from {} downloaded before", size(f.done)),
                     theme::faint(),
                 ),
                 S::Fetching => {
@@ -325,13 +418,13 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         {
             use crate::model_fetch::State;
-            let p = self.need.as_ref()?.fetch.as_ref()?.progress();
+            let p = self.need()?.fetch.as_ref()?.progress();
             let f = p.files.iter().find(|f| f.file == r.file)?;
             let frac = (f.done as f32 / f.total.max(1) as f32).clamp(0.0, 1.0);
             let (text, color) = match &f.state {
                 State::Waiting => (format!("waiting · {}", size(f.total)), theme::faint()),
                 State::Resuming => (
-                    format!("carrying on from {} fetched before", size(f.done)),
+                    format!("carrying on from {} downloaded before", size(f.done)),
                     theme::faint(),
                 ),
                 State::Fetching => {
@@ -357,14 +450,10 @@ impl App {
     fn models_window(&mut self, ctx: &egui::Context, now: f64) {
         let engine = self.engine_fetches();
         let dir = if engine { None } else { self.models_dir() };
-        let fetching = self.need_fetching();
-        let progress: Vec<Option<(f32, String, egui::Color32)>> = self
-            .need
-            .iter()
-            .flat_map(|n| &n.rows)
-            .map(|r| self.row_progress(r))
-            .collect();
-        let Some(need) = &self.need else { return };
+        let Some(need) = self.need() else { return };
+        let fetching = self.fetching(need);
+        let progress: Vec<Option<(f32, String, egui::Color32)>> =
+            need.rows.iter().map(|r| self.row_progress(r)).collect();
         let can_fetch = engine || dir.is_some();
         #[cfg(not(target_arch = "wasm32"))]
         let free = if engine {
@@ -401,7 +490,7 @@ impl App {
             .filter(|k| need.rows[**k].fetch && fetchable(&need.rows[**k].file).is_some())
             .count();
         let mut open = true;
-        let shown = egui::Window::new("Models this graph needs")
+        let shown = egui::Window::new("Models this workflow needs")
             .collapsible(false)
             .resizable(false)
             .default_width(500.0)
@@ -409,20 +498,26 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_max_width(500.0);
-                let intro = if can_fetch {
-                    "Tick the files Pixelago should fetch. Put any you leave unticked in the folder shown; this list ticks itself off as they arrive."
+                let hand = missing.iter().filter(|k| fetchable(&need.rows[**k].file).is_none()).count();
+                let intro = if !can_fetch {
+                    "You don't have the models below yet. Put them in the engine's models folder (each has its link); they are ticked off here as they arrive.".to_string()
+                } else if hand == 0 {
+                    "You don't have the models below yet. Pixelago can download them into your models folder. You only need to do this once.".to_string()
                 } else {
-                    "Put these files in the engine's models folder (each has its link); this list ticks itself off as they arrive."
+                    format!("You don't have the models below yet. Pixelago can download them into your models folder, except for {} you have to get yourself.", crate::words::count(hand, "file", "files"))
                 };
                 ui.label(RichText::new(intro).color(theme::text_body()));
-                ui.add_space(6.0);
+                ui.add_space(10.0);
+                // (a long list scrolls, so the buttons stay on screen)
+                let tall = (ctx.content_rect().height() - 340.0).max(140.0);
+                egui::ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
                 for (k, r) in need.rows.iter().enumerate() {
                     if k > 0 {
                         ui.separator();
                     }
                     let d: Option<&Download> = known(&r.file);
                     let gated = d.is_some_and(|d| d.gated);
-                    // the files that can stand in for the one the graph names
+                    // the files that can stand in for the one the workflow names
                     let opts = alternatives(&r.file);
                     ui.horizontal_top(|ui| {
                         // the box: whether Pixelago fetches it
@@ -452,7 +547,7 @@ impl App {
                                                 }
                                             }
                                             None => {
-                                                ui.label(small("not a file Pixelago can fetch: add it yourself".into()));
+                                                ui.label(small("Pixelago has no download for this file: add it yourself".into()));
                                             }
                                         }
                                     }
@@ -505,6 +600,7 @@ impl App {
                         });
                     });
                 }
+                });
                 ui.separator();
                 // where they come from, and where they go
                 let mut repos: Vec<&Download> = vec![];
@@ -518,7 +614,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if !repos.is_empty() {
-                        ui.label(RichText::new("From Hugging Face, checked against their checksums. Licences:").size(11.5).color(theme::faint()));
+                        ui.label(RichText::new("From Hugging Face, each checked once downloaded. Licences:").size(11.5).color(theme::faint()));
                         for d in &repos {
                             ui.hyperlink_to(RichText::new(d.repo.trim_start_matches("Comfy-Org/")).size(11.5), d.page());
                         }
@@ -526,8 +622,16 @@ impl App {
                 });
                 if can_fetch {
                     ui.horizontal(|ui| {
-                        let free = free.map(|b| format!(" · {} free", size(b))).unwrap_or_default();
-                        ui.label(RichText::new(format!("{} to fetch{free}", size(to_fetch))).size(11.5).color(theme::faint()));
+                        // (said before the download fails for it)
+                        let (text, color) = match free {
+                            Some(b) if b < to_fetch && !fetching => (
+                                format!("Not enough space: {} to download, {} free", size(to_fetch), size(b)),
+                                theme::err_text(),
+                            ),
+                            Some(b) => (format!("{} to download · {} free", size(to_fetch), size(b)), theme::faint()),
+                            None => (format!("{} to download", size(to_fetch)), theme::faint()),
+                        };
+                        ui.label(RichText::new(text).size(11.5).color(color));
                         #[cfg(not(target_arch = "wasm32"))]
                         if let Some(dir) = &dir {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -567,7 +671,7 @@ impl App {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.checkbox(&mut run_after, RichText::new("Run when all are here").size(11.5).color(theme::muted()));
+                        ui.checkbox(&mut run_after, RichText::new("Run when ready").size(11.5).color(theme::muted()));
                     });
                 });
             });
@@ -578,17 +682,21 @@ impl App {
         }
         // what was chosen
         for (k, file) in set_file {
-            let Some(need) = &mut self.need else { break };
+            let Some(need) = self.need_mut() else { break };
             let r = &mut need.rows[k];
             r.file = file.clone();
             r.fetch = fetchable(&file).is_some();
-            let (node, input) = (r.node, r.input.clone());
-            if let Some(n) = self.tab_mut().graph.node_mut(node) {
-                n.lits.insert(input, Input::Text(file));
+            let inputs: Vec<(u32, String)> = std::iter::once((r.node, r.input.clone()))
+                .chain(r.also.clone())
+                .collect();
+            for (node, input) in inputs {
+                if let Some(n) = self.tab_mut().graph.node_mut(node) {
+                    n.lits.insert(input, Input::Text(file.clone()));
+                }
             }
             self.sync_json();
         }
-        let Some(need) = &mut self.need else { return };
+        let Some(need) = self.need_mut() else { return };
         need.run_after = run_after;
         for (k, t) in ticks {
             need.rows[k].fetch = t;
@@ -605,22 +713,26 @@ impl App {
             );
         }
         if engine {
-            let Some(need) = &mut self.need else { return };
-            let wanted: Vec<&'static Download> = need
-                .rows
+            let wanted: Vec<&'static Download> = self
+                .need()
                 .iter()
-                .filter(|r| r.fetch && !self.shared.files.get(&r.folder).is_some_and(|l| l.contains(&r.file)))
+                .flat_map(|n| &n.rows)
+                .filter(|r| r.fetch && !self.present(r))
                 .filter_map(|r| fetchable(&r.file))
                 .collect();
             if start {
-                need.next_poll = now;
+                if let Some(need) = self.need_mut() {
+                    need.next_poll = now;
+                }
                 for d in &wanted {
                     self.fetch_model(d.file, &d.url(), Some(d.size), Some(d.sha256.to_string()));
                 }
             }
             if stop {
                 let under: Vec<String> = self
-                    .need_engine_fetches()
+                    .need()
+                    .into_iter()
+                    .flat_map(|n| self.engine_fetches_of(n))
                     .filter(|f| super::fetches::under_way(f))
                     .map(|f| f.path.clone())
                     .collect();
@@ -633,26 +745,28 @@ impl App {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if !engine {
-            let Some(need) = &mut self.need else { return };
+            let items: Vec<crate::model_fetch::Item> = self
+                .need()
+                .iter()
+                .flat_map(|n| &n.rows)
+                .filter(|r| r.fetch && !self.present(r))
+                .filter_map(|r| fetchable(&r.file))
+                .map(crate::model_fetch::Item::of)
+                .collect();
+            let Some(need) = self.need_mut() else { return };
             if stop && let Some(f) = &need.fetch {
                 f.stop();
             }
             if start && let Some(dir) = dir {
-                let items: Vec<crate::model_fetch::Item> = need
-                    .rows
-                    .iter()
-                    .filter(|r| r.fetch && !self.shared.files.get(&r.folder).is_some_and(|l| l.contains(&r.file)))
-                    .filter_map(|r| fetchable(&r.file))
-                    .map(crate::model_fetch::Item::of)
-                    .collect();
                 need.fetch = Some(crate::model_fetch::Fetch::start(dir, items));
                 need.next_poll = now;
             }
         }
         let _ = (start, stop, now);
         if close {
-            self.need = None;
-            self.set_status("The run waits for its models.", false);
+            let here = self.here();
+            self.needs.retain(|n| n.tab != here);
+            self.set_status("Some models are missing: Run offers to download them again.", false);
         }
     }
 }
@@ -735,5 +849,155 @@ mod tests {
             None
         );
         assert_eq!(stand_in(style, &there(&[style])), None);
+    }
+
+    /// An app connected to an engine of file loaders, whose models folder is empty but for `have`.
+    fn connected(have: &[&str]) -> App {
+        use pixelago_protocol::{InputKind, InputSpec, NodeTypeSpec};
+        let loader = |name: &str, folder: &str| NodeTypeSpec {
+            name: name.into(),
+            inputs: vec![InputSpec {
+                name: "file".into(),
+                kind: InputKind::Text,
+                ui: pixelago_protocol::InputUi {
+                    folder: Some(folder.into()),
+                    ..Default::default()
+                },
+            }],
+            outputs: vec![],
+            output: true,
+            title: None,
+            category: None,
+            help: None,
+            kind: None,
+            volatile: false,
+            resolves: None,
+            family: None,
+        };
+        let mut a = App::with(
+            super::super::shell::Shell::with(crate::settings::Settings::default()),
+            "ws://127.0.0.1:1".into(),
+            super::super::Test::default(),
+        );
+        a.catalog = vec![loader("LoadVAE", "vae"), loader("Lora", "loras")];
+        a.cat = crate::editor::catalog_map(&a.catalog);
+        a.connected = true;
+        for f in ["vae", "loras"] {
+            let there = have.iter().filter(|h| h.starts_with(f)).map(|h| h.to_string());
+            a.shared.files.insert(f.into(), there.collect());
+        }
+        a
+    }
+
+    fn open(a: &mut App, files: &[&str]) {
+        let nodes: Vec<_> = files
+            .iter()
+            .enumerate()
+            .map(|(k, f)| {
+                let kind = if f.starts_with("vae") { "LoadVAE" } else { "Lora" };
+                serde_json::json!({"id": k + 1, "type": kind, "inputs": {"file": f}})
+            })
+            .collect();
+        a.open_tab();
+        a.open_value(Some("w".into()), &serde_json::json!({"nodes": nodes}));
+        a.opened_now();
+    }
+
+    const VAE: &str = "vae/ae.safetensors";
+    const LORA: &str = "loras/krea2_style_reference.safetensors";
+
+    /// Opening a workflow that lacks models shows them, each file once, without asking for a run; one that lacks
+    /// none shows nothing, and neither does one whose folders are not listed yet.
+    #[test]
+    fn opening_a_workflow_shows_the_models_it_lacks() {
+        let ctx = egui::Context::default();
+        let mut a = connected(&[VAE]);
+        open(&mut a, &[VAE]);
+        a.models_frame(&ctx, 0.0);
+        assert!(a.need().is_none());
+
+        let mut a = connected(&[]);
+        a.shared.files.remove("vae");
+        open(&mut a, &[VAE, VAE]);
+        a.look_over_opened(0.0);
+        assert!(a.need().is_none(), "the engine has not said what it has");
+        a.shared.files.insert("vae".into(), vec![]);
+        a.look_over_opened(0.0);
+        let need = a.need().unwrap();
+        assert!(need.shown && !need.run_after);
+        assert_eq!((need.rows.len(), need.rows[0].also.len()), (1, 1));
+        // put off, it is not shown again by itself
+        a.needs.clear();
+        a.look_over_opened(1.0);
+        assert!(a.need().is_none());
+    }
+
+    /// The list follows the workflow: another one opened in its tab has its own, and a file changed on its node is no
+    /// longer asked for.
+    #[test]
+    fn the_list_follows_the_workflow() {
+        let ctx = egui::Context::default();
+        let mut a = connected(&[]);
+        open(&mut a, &[VAE, LORA, LORA]);
+        a.look_over_opened(0.0);
+        assert_eq!(a.need().unwrap().rows.len(), 2);
+        let pick = |a: &mut App, id: u32| {
+            let n = a.tab_mut().graph.node_mut(id).unwrap();
+            n.lits
+                .insert("file".into(), Input::Text("loras/other.safetensors".into()));
+        };
+        let left = |a: &App| -> Vec<(u32, String)> {
+            let rows = &a.need().unwrap().rows;
+            rows.iter().map(|r| (r.node, r.file.clone())).collect()
+        };
+        a.need_mut().unwrap().shown = false;
+        pick(&mut a, 2);
+        a.models_frame(&ctx, 1.0);
+        assert_eq!(left(&a), [(1, VAE.to_string()), (3, LORA.to_string())]);
+        pick(&mut a, 3);
+        a.models_frame(&ctx, 2.0);
+        assert_eq!(left(&a), [(1, VAE.to_string())]);
+        // another workflow in the same tab
+        a.open_value(
+            None,
+            &serde_json::json!({"nodes": [{"id": 1, "type": "Lora", "inputs": {"file": LORA}}]}),
+        );
+        a.opened_now();
+        a.look_over_opened(3.0);
+        assert_eq!(left(&a), [(1, LORA.to_string())]);
+        assert!(!a.need().unwrap().run_after);
+    }
+
+    /// Each workflow has its own list, and what waits on it happens there, whichever workflow is shown.
+    #[test]
+    fn each_workflow_waits_for_its_own_models() {
+        let ctx = egui::Context::default();
+        let mut a = connected(&[]);
+        open(&mut a, &[VAE]);
+        a.look_over_opened(0.0);
+        let first = a.here();
+        // (Run asked, and hidden to wait)
+        a.run(0.0);
+        assert!(a.need().unwrap().run_after);
+        a.need_mut().unwrap().shown = false;
+        open(&mut a, &[LORA]);
+        a.look_over_opened(0.0);
+        let second = a.here();
+        assert_ne!(first, second);
+        assert_eq!(a.need().unwrap().rows[0].file, LORA);
+        assert!(!a.need().unwrap().run_after);
+        a.need_mut().unwrap().shown = false;
+        // the first one's file arrives: the first one runs, the second still waits and stays the one shown
+        a.shared.files.insert("vae".into(), vec![VAE.into()]);
+        a.models_frame(&ctx, 1.0);
+        assert_eq!(a.needs.iter().map(|n| n.tab).collect::<Vec<_>>(), [second]);
+        assert_eq!(a.here(), second);
+        let of = |a: &App, id: u64| a.tabs[a.tab_index(id).unwrap()].status.clone();
+        assert_eq!(of(&a, first), "The models are in place: running.");
+        // a workflow closed waits for nothing
+        a.tab_mut().doc.saved = a.tab().graph.clone();
+        a.close_tab(second);
+        a.models_frame(&ctx, 2.0);
+        assert!(a.needs.is_empty());
     }
 }

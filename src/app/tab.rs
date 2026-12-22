@@ -46,6 +46,8 @@ pub struct TabState {
     pub ended: f64,
     /// how Run runs for this tab: once, live or repeating
     pub run_mode: super::run_modes::ModeState,
+    /// just opened: the models it lacks are still to be looked for (once the engine's lists are known)
+    pub look_for_models: bool,
 }
 
 impl TabState {
@@ -70,6 +72,7 @@ impl TabState {
             error: false,
             ended: 0.0,
             run_mode: Default::default(),
+            look_for_models: false,
         }
     }
 

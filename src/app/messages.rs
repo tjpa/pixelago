@@ -180,7 +180,7 @@ impl App {
                 self.remember_recent(&name);
                 self.open_tab();
                 self.open_value(Some(name), &graph);
-                self.opened();
+                self.opened_now();
             }
             ServerMsg::Queue { running, waiting } => {
                 self.runs.running = running;
@@ -491,7 +491,7 @@ impl App {
                 String::new()
             };
             self.failure = Some(console::Failure {
-                title: "The engine refused this graph".into(),
+                title: "The engine refused this workflow".into(),
                 reason: format!("{first}{more}"),
                 hint: None,
                 ended: false,

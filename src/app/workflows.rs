@@ -317,6 +317,15 @@ impl App {
         }
     }
 
+    /// A workflow was opened by the person in the tab shown: undo starts from it, and the models it lacks are offered.
+    pub(super) fn opened_now(&mut self) {
+        self.opened();
+        // (what the workflow that was here waited for goes with it)
+        let here = self.here();
+        self.needs.retain(|n| n.tab != here);
+        self.tab_mut().look_for_models = true;
+    }
+
     /// A graph was opened in the tab shown: undo starts from it.
     pub(super) fn opened(&mut self) {
         self.reset_history();

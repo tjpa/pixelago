@@ -125,7 +125,7 @@ impl App {
         let ended = self.shell.ended && !self.connected && self.shell.local.is_none();
         #[cfg(target_arch = "wasm32")]
         let ended = false;
-        let need = self.need.as_ref().is_some_and(|n| !n.shown);
+        let need = self.need().is_some_and(|n| !n.shown);
         let reserve = if ended { 200.0 } else { 0.0 } + if need { 100.0 } else { 0.0 };
         let room = (ui.available_width() - reserve).max(0.0);
         ui.allocate_ui(vec2(room, ui.available_height()), |ui| {
@@ -133,9 +133,9 @@ impl App {
         });
         #[cfg(not(target_arch = "wasm32"))]
         self.engine_ended(ui);
-        if self.need.as_ref().is_some_and(|n| !n.shown)
+        if need
             && ui.small_button("Show Models").clicked()
-            && let Some(n) = &mut self.need
+            && let Some(n) = self.need_mut()
         {
             n.shown = true;
         }

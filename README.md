@@ -60,9 +60,9 @@ The first time it starts, Pixelago:
 1. The first time, the templates open by themselves. After that, press **T** or **Templates**
    beside the workflow tabs.
 2. Open the first one, **Z-Image · Text to image**. Pixelago can download this model for you.
-3. Type a prompt in the **Encode text** node.
-4. Press **Run**, or Ctrl+Enter. Pixelago lists the model files you're missing (14.6 GB in all) and offers to download
-   them, then starts the run.
+3. Pixelago lists the model files you're missing (14.6 GB in all). Press **Download** and wait for them to finish. You
+   only need to do this once.
+4. Type a prompt in the **Encode text** node, then press **Run**, or Ctrl+Enter.
 
 The very first run also prepares the engine for your graphics card, which can take a few minutes. Later runs skip
 that. Finished pictures go to the `Pixelago` folder in your Pictures.

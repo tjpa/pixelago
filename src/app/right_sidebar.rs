@@ -270,7 +270,7 @@ impl App {
             self.open_tab();
             self.open_value(None, &v);
             self.tab_mut().doc.saved = EGraph::default();
-            self.opened();
+            self.opened_now();
         }
     }
 

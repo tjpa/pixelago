@@ -383,7 +383,7 @@ impl App {
             menu(ui, label("View"), |ui| {
                 if item(
                     ui,
-                    "Fit the graph",
+                    "Fit the workflow",
                     &crate::keys::label(crate::keys::Action::Fit),
                     !self.tab().graph.nodes.is_empty(),
                 ) {
@@ -600,7 +600,7 @@ impl App {
                         self.tab_mut().canvas.fit_later();
                         self.sync_json();
                     }
-                    if item(ui, "200-node test graph", "", !self.cat.is_empty()) {
+                    if item(ui, "200-node test workflow", "", !self.cat.is_empty()) {
                         self.open_tab();
                         self.tab_mut().graph = stress(&self.cat, 200, 7);
                         self.tab_mut().canvas.fit_later();

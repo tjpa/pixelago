@@ -503,7 +503,7 @@ impl App {
         self.tab_mut().doc.name = None;
         self.tab_mut().doc.saved = self.tab().graph.clone();
         self.changed();
-        self.opened();
+        self.opened_now();
         self.set_status(&format!("Opened the workflow of job {job}."), false);
     }
 

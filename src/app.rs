@@ -154,7 +154,7 @@ pub struct App {
     /// settings, a local engine, file dialogs
     shell: shell::Shell,
     /// model files a run waits on (the window that fetches them)
-    need: Option<models::Need>,
+    needs: Vec<models::Need>,
     /// what the engine and the app said (the console), and the card saying what failed
     console: console::Console,
     /// the canvas filling the screen, and the window or page with it (not kept)
@@ -355,7 +355,7 @@ impl App {
             bench: None,
             bench_result: String::new(),
             test,
-            need: None,
+            needs: Vec::new(),
             console: Default::default(),
             full: Default::default(),
             failure: None,
@@ -622,14 +622,14 @@ impl App {
                         self.open_value(Some(stem), &v);
                         // a dropped file is not in the engine's folder yet: Save puts it there
                         self.tab_mut().doc.saved = EGraph::default();
-                        self.opened();
+                        self.opened_now();
                     }
                 }
                 return;
             }
             let Some(img) = crate::picture::decode(&bytes) else {
                 self.set_status(
-                    &format!("{name} is not a {}, or a graph (.json).", crate::picture::KINDS),
+                    &format!("{name} is not a {}, or a workflow (.json).", crate::picture::KINDS),
                     true,
                 );
                 return;
@@ -642,9 +642,9 @@ impl App {
                 self.open_tab();
                 self.open_value(None, &v);
                 self.tab_mut().doc.saved = EGraph::default();
-                self.opened();
+                self.opened_now();
                 self.set_status(
-                    &format!("Opened the graph that made {name} (drop it on a Load image node to use the image)."),
+                    &format!("Opened the workflow that made {name} (drop it on a Load image node to use the image)."),
                     false,
                 );
                 return;
@@ -951,7 +951,7 @@ impl App {
             ui.painter().text(
                 r.center_top() + vec2(0.0, 28.0),
                 egui::Align2::CENTER_CENTER,
-                "Drop a picture on a Load image node, anywhere for a new one, or a .json graph",
+                "Drop a picture on a Load image node, anywhere for a new one, or a workflow (.json)",
                 theme::semibold(14.0),
                 theme::text(),
             );
