@@ -11,6 +11,8 @@ New here? Start with [your first picture](../README.md#make-your-first-picture),
   Both panels start closed: click an icon at either edge to open one, and again to close it.
 - **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
   one. **Console** shows the engine's messages.
+- **The button at the top right** shows whether the engine is connected. If the connection drops, Pixelago reconnects
+  by itself; click the button to connect at once or to stop trying.
 
 ## Working on the canvas
 
@@ -60,7 +62,8 @@ To get a different picture each time, set the seed to change after each run.
 
 - **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image
   tab. This works for pictures Pixelago saved.
-- **Use a picture as input:** drop it on a **Load image** node, or press **Use as input** in the Image tab.
+- **Use an image as input:** drop it on a **Load image** node, press **Choose Image…** on an empty one, or press
+  **Use as input** in the Image tab.
 - **Start from a template:** press **T** or **Templates** beside the workflow tabs. **Create**, **Edit** and **Upscale**
   narrow them down, and each card says how much there is to download.
 - **Make your own templates:** **File > Save as template…** keeps a workflow to start from again.

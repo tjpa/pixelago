@@ -6,6 +6,7 @@
 use egui::{RichText, vec2};
 use pixelago_protocol::ClientMsg;
 
+use super::link::Link;
 use super::{App, Bench, Tab};
 use crate::canvas::{ALIGNS, Command};
 use crate::editor::stress;
@@ -497,12 +498,16 @@ impl App {
                 let mode = self.tab().run_mode.mode;
                 let vary = mode == super::run_modes::RunMode::Repeat || self.runs_vary();
                 for m in super::run_modes::RunMode::ALL {
-                    let ok = m != super::run_modes::RunMode::Repeat || vary;
+                    let ok = self.connected && (m != super::run_modes::RunMode::Repeat || vary);
                     let r = ui
                         .add_enabled_ui(ok, |ui| ui.radio(mode == m, m.name()))
                         .inner
                         .on_hover_text(m.about())
-                        .on_disabled_hover_text("Nothing changes between runs: set a seed to change, or use choices");
+                        .on_disabled_hover_text(if self.connected {
+                            "Nothing changes between runs: set a seed to change, or use choices"
+                        } else {
+                            "Not connected to an engine"
+                        });
                     if r.clicked() && mode != m {
                         self.set_run_mode(m);
                         ui.close();
@@ -537,12 +542,13 @@ impl App {
 
         tops.push(
             menu(ui, label("Engine"), |ui| {
-                if self.conn.is_none() {
-                    if item(ui, "Connect", "", true) {
-                        self.connect(ctx);
-                    }
-                } else if item(ui, "Disconnect", "", true) {
-                    self.disconnect();
+                // (while a dropped connection is tried again, either)
+                let link = self.link();
+                if matches!(link, Link::Off | Link::Reconnecting) && item(ui, "Connect", "", true) {
+                    self.connect_now(ctx);
+                }
+                if link != Link::Off && item(ui, "Disconnect", "", true) {
+                    self.let_go();
                     self.set_status("Disconnected.", false);
                 }
                 #[cfg(not(target_arch = "wasm32"))]

@@ -39,46 +39,6 @@ impl App {
             });
     }
 
-    /// The engine: its status, and its address behind a click (to connect, or disconnect).
-    fn engine_status(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let label = if self.connected {
-            format!("{} · protocol {}", crate::conn::shown(&self.url), self.protocol)
-        } else if self.conn.is_some() {
-            "connecting…".to_string()
-        } else {
-            "not connected".to_string()
-        };
-        ui.menu_button(RichText::new(label).color(theme::muted()).small(), |ui| {
-            ui.label(RichText::new("Engine address").color(theme::faint()).small());
-            ui.add(
-                egui::TextEdit::singleline(&mut self.url)
-                    .margin(crate::theme::FIELD_MARGIN)
-                    .desired_width(220.0),
-            );
-            if self.conn.is_none() {
-                if ui.add(theme::primary("Connect")).clicked() {
-                    self.connect(ctx);
-                    ui.close();
-                }
-            } else if ui.button("Disconnect").clicked() {
-                self.disconnect();
-                self.set_status("Disconnected.", false);
-                ui.close();
-            }
-        });
-        theme::dot(
-            ui,
-            if self.connected {
-                theme::OK
-            } else if self.conn.is_some() {
-                theme::WARN
-            } else {
-                theme::ERR
-            },
-            3.5,
-        );
-    }
-
     /// The bar at the bottom: the run and the status on the left, the counts and the console on the right. The right
     /// side is laid out first, so it always shows; the status takes what is left and is cut short ("…") to fit.
     pub(super) fn status_bar(&mut self, root: &mut egui::Ui) {

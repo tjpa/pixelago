@@ -10,6 +10,7 @@ use egui::{RichText, Sense, Stroke, pos2, vec2};
 const NUMBER_W: f32 = 160.0;
 
 use super::App;
+use super::link::Link;
 use crate::settings::Settings;
 use crate::theme;
 
@@ -904,12 +905,12 @@ impl App {
             });
         }
         if hit(q, g, "Status") {
-            let (dot, text) = if self.connected {
-                (theme::OK, format!("Connected · {}", self.engine))
-            } else if self.conn.is_some() {
-                (theme::WARN, "Connecting…".to_string())
-            } else {
-                (theme::ERR, "Not connected".to_string())
+            let (dot, text) = match self.link() {
+                Link::Connected => (theme::OK, format!("Connected · {}", self.engine)),
+                Link::Starting => (theme::WARN, "Starting…".to_string()),
+                Link::Connecting => (theme::WARN, "Connecting…".to_string()),
+                Link::Reconnecting => (theme::WARN, "Connection lost. Reconnecting…".to_string()),
+                Link::Off => (theme::ERR, "Not connected".to_string()),
             };
             row(ui, "Status", |ui| {
                 theme::dot(ui, dot, 3.5);
@@ -1643,7 +1644,7 @@ impl App {
         }
         if asks.reconnect {
             self.url = self.shell.settings.engine_url.clone();
-            self.disconnect();
+            self.let_go();
             self.connect(ctx);
         }
         #[cfg(not(target_arch = "wasm32"))]

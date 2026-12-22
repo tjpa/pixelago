@@ -13,16 +13,17 @@ impl App {
     pub(super) fn handle_one(&mut self, ctx: &egui::Context, now: f64, inc: Incoming) -> bool {
         match inc {
             Incoming::Opened => {
-                self.connected = true;
-                self.shell.retry_at = None;
-                self.set_status("Connected.", false);
+                self.link_opened(now);
             }
             Incoming::Closed => {
-                let was = self.connected;
-                self.disconnect();
-                self.set_status("The engine closed the connection.", true);
-                if !was {
-                    self.on_connect_failed(now);
+                if self.connected {
+                    self.link_lost(now);
+                } else {
+                    self.disconnect();
+                    if !self.try_later(now) {
+                        self.set_status("The engine closed the connection.", true);
+                        self.on_connect_failed(now);
+                    }
                 }
                 return true;
             }
@@ -33,16 +34,19 @@ impl App {
                     _ => error,
                 };
                 self.set_status(&m, true);
-                self.disconnect();
+                self.let_go();
                 return true;
             }
             Incoming::Error(e) => {
-                self.set_status(&e, true);
                 if !self.connected {
                     self.disconnect();
-                    self.on_connect_failed(now);
+                    if !self.try_later(now) {
+                        self.set_status(&e, true);
+                        self.on_connect_failed(now);
+                    }
                     return true;
                 }
+                self.set_status(&e, true);
             }
             Incoming::ImageData { folder, name, max, png } => self.on_image_data(ctx, folder, name, max, png),
             Incoming::Preview { node, w, h, rgb, .. } => {
@@ -299,7 +303,7 @@ impl App {
             self.set_status(m, true);
         }
         if !verdict.connect {
-            self.disconnect();
+            self.let_go();
             return true;
         }
         self.engine = format!("{engine}, protocol {protocol}");

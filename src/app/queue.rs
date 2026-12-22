@@ -225,7 +225,8 @@ impl App {
                     let stop = if target.is_some() {
                         ui.add(theme::danger("Stop"))
                     } else {
-                        ui.add_enabled(false, theme::ghost("Stop"))
+                        // (Live or Repeat between runs: nothing to end but the mode)
+                        ui.add_enabled(mode != RunMode::Once, theme::ghost("Stop"))
                     };
                     if stop
                         .on_hover_text("Stop the running job (and Live or Repeat)")
@@ -249,7 +250,8 @@ impl App {
                         "How many runs Run queues (seeds change between them as each is set to)"
                     };
                     let count = ui
-                        .add(
+                        .add_enabled(
+                            self.connected,
                             egui::DragValue::new(&mut self.runs.batch)
                                 .range(lo..=99)
                                 .custom_formatter(|v, _| if v == 0.0 { "∞".into() } else { format!("{v:.0}") })
@@ -430,13 +432,19 @@ impl App {
             }
         }
         let modes = ui
-            .add(theme::primary(" ").corner_radius(right).min_size(vec2(22.0, 0.0)))
+            .add_enabled(
+                self.connected,
+                theme::primary(" ").corner_radius(right).min_size(vec2(22.0, 0.0)),
+            )
             .on_hover_text("Run once, repeat, or live");
         // (a painted chevron: the fonts lack ▾)
         let c = modes.rect.center();
         ui.painter().add(egui::Shape::line(
             vec![c + vec2(-3.5, -1.5), c + vec2(0.0, 2.0), c + vec2(3.5, -1.5)],
-            egui::Stroke::new(1.5, egui::Color32::WHITE),
+            egui::Stroke::new(
+                1.5,
+                egui::Color32::WHITE.gamma_multiply(if self.connected { 1.0 } else { 0.5 }),
+            ),
         ));
         ui.spacing_mut().item_spacing.x = gap;
         let mut pick = None;

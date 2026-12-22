@@ -167,6 +167,8 @@ pub struct Conn {
     pending: std::collections::VecDeque<Pending>,
     /// The protocol the engine's hello announced, for naming a mismatch when a message cannot be read.
     protocol: Option<u32>,
+    /// Whether it has opened.
+    opened: bool,
     /// The number of the last message sent.
     sent: u64,
     /// (protocol 19) while an engine on another machine has not taken the access token, what the app sends (but the
@@ -212,6 +214,7 @@ impl Conn {
             rx,
             pending: Default::default(),
             protocol: None,
+            opened: false,
             sent: 0,
             held: None,
         })
@@ -282,7 +285,10 @@ impl Conn {
         let mut out = Vec::new();
         while let Some(ev) = self.rx.try_recv() {
             match ev {
-                WsEvent::Opened => out.push(Incoming::Opened),
+                WsEvent::Opened => {
+                    self.opened = true;
+                    out.push(Incoming::Opened)
+                }
                 WsEvent::Message(WsMessage::Text(t)) => {
                     match serde_json::from_str::<Reply>(&t).map(|r| (r.msg, r.re)) {
                         Ok((m, re)) => match Pending::of(&m) {
@@ -320,6 +326,10 @@ impl Conn {
                     }
                 }
                 WsEvent::Message(_) => {}
+                // (natively the socket's thread ends at an error, and says no more: an open connection's error is its
+                // end, as when the engine was killed)
+                #[cfg(not(target_arch = "wasm32"))]
+                WsEvent::Error(_) if self.opened => out.push(Incoming::Closed),
                 WsEvent::Error(e) => out.push(Incoming::Error(e)),
                 WsEvent::Closed => out.push(Incoming::Closed),
             }
@@ -377,6 +387,18 @@ mod tests {
 
     fn hello(protocol: u32) -> String {
         format!(r#"{{"type":"hello","protocol":{protocol},"engine":"fake","catalog":[]}}"#)
+    }
+
+    /// An engine killed or cut off says no goodbye: the connection still ends.
+    #[test]
+    fn a_connection_cut_without_a_goodbye_is_closed() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let ws = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+            drop(ws);
+        });
+        assert!(matches!(&receive(&url, 1)[..], [Incoming::Closed]));
     }
 
     #[test]

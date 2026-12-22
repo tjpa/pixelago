@@ -39,6 +39,11 @@ pub struct Shell {
     pub local: Option<crate::engine_proc::Engine>,
     /// when to try connecting again, and until when to keep trying
     pub retry_at: Option<f64>,
+    /// a connection that dropped, being tried again (`link`)
+    pub(super) again: Option<super::link::Again>,
+    /// when the last connection opened, and the tries made since a good one
+    pub(super) opened_at: f64,
+    pub(super) tries: u32,
     /// the interface scale being dragged, in %, applied when let go
     pub scale_edit: Option<f32>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -111,6 +116,9 @@ impl Shell {
             #[cfg(not(target_arch = "wasm32"))]
             local: None,
             retry_at: None,
+            again: None,
+            opened_at: 0.0,
+            tries: 0,
             scale_edit: None,
             #[cfg(not(target_arch = "wasm32"))]
             retry_until: 0.0,
@@ -190,6 +198,8 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn start_engine(&mut self, now: f64) {
         self.shell.ended = false;
+        self.shell.again = None;
+        self.shell.retry_at = None;
         if self.shell.settings.engine_command.trim().is_empty() {
             self.start_bundled(now);
             return;
@@ -311,8 +321,7 @@ impl App {
     pub(super) fn stop_engine(&mut self) {
         if let Some(mut e) = self.shell.local.take() {
             e.stop();
-            self.disconnect();
-            self.shell.retry_at = None;
+            self.let_go();
             self.shell.note = "Stopped.".into();
             self.set_status("The engine was stopped.", false);
         }
@@ -378,6 +387,7 @@ impl App {
             && let crate::engine_proc::State::Ended(why) = e.state()
         {
             self.shell.local = None;
+            self.shell.again = None;
             self.shell.retry_at = None;
             self.shell.ended = true;
             self.shell.note = why.clone();
@@ -397,7 +407,12 @@ impl App {
         if let Some(t) = self.shell.retry_at {
             if self.conn.is_none() && now >= t {
                 self.shell.retry_at = None;
-                self.connect(ctx);
+                if self.went_elsewhere() {
+                    self.let_go();
+                    self.set_status("Disconnected.", false);
+                } else {
+                    self.connect(ctx);
+                }
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
             }
@@ -489,8 +504,8 @@ impl App {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Choose a picture")
-            .add_filter("Pictures", &crate::picture::EXTENSIONS)
+            .set_title("Choose an image")
+            .add_filter("Images", &crate::picture::EXTENSIONS)
             .pick_file()
         {
             let name = path

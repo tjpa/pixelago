@@ -444,13 +444,13 @@ impl App {
                     full.bottom() - 0.5,
                     Stroke::new(1.0, theme::hair()),
                 );
-                // the tabs, then + right after the last (at the strip's end once they overflow), then (overflowing) the
-                // list at the right. The strip scrolls sideways with the wheel or a trackpad; a fade at an edge says
+                // the tabs, then + and Templates right after the last (at the strip's end once they overflow), then
+                // (overflowing) the list at the right. The strip scrolls sideways with the wheel or a trackpad; a fade at an edge says
                 // there are more tabs beyond it
-                // (Templates at the strip's end)
-                const TEMPLATES_W: f32 = 84.0;
-                let controls = TEMPLATES_W + if overflow { 26.0 + 6.0 } else { 0.0 };
-                let strip = Rect::from_min_max(full.min, pos2(full.max.x - controls - 30.0, full.max.y));
+                // (+ and Templates, with the gaps before and between them)
+                const START_W: f32 = 4.0 + 24.0 + 6.0 + 84.0;
+                let controls = if overflow { 26.0 + 6.0 } else { 0.0 };
+                let strip = Rect::from_min_max(full.min, pos2(full.max.x - controls - START_W, full.max.y));
                 let ctl = Rect::from_min_max(pos2(full.max.x - controls, full.min.y), full.max);
 
                 // the tabs
@@ -636,7 +636,7 @@ impl App {
                     ui.ctx().request_repaint();
                 }
 
-                // + right after the last tab
+                // + right after the last tab, and Templates beside it: the two ways to start a workflow
                 let end = rects
                     .last()
                     .map_or(full.left(), |r| r.right())
@@ -650,6 +650,19 @@ impl App {
                 if icon_button(&mut pu, Icon::Plus, true, "New workflow").clicked() {
                     add = true;
                 }
+                let beside = Rect::from_min_size(pos2(plus.right() + 6.0, full.min.y), vec2(84.0, full.height()));
+                let mut tu = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(beside)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                templates = tu
+                    .button("Templates")
+                    .on_hover_text(format!(
+                        "Workflows to start from ({})",
+                        crate::keys::label(crate::keys::Action::Templates)
+                    ))
+                    .clicked();
 
                 // once tabs overflow: the list of every tab
                 let mut c = ui.new_child(
@@ -658,13 +671,6 @@ impl App {
                         .layout(Layout::right_to_left(Align::Center)),
                 );
                 c.spacing_mut().item_spacing.x = 2.0;
-                templates = c
-                    .add(theme::ghost("Templates"))
-                    .on_hover_text(format!(
-                        "Workflows to start from ({})",
-                        crate::keys::label(crate::keys::Action::Templates)
-                    ))
-                    .clicked();
                 if overflow {
                     let list = icon_button(&mut c, Icon::List, true, "Every open workflow");
                     egui::Popup::menu(&list)

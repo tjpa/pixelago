@@ -15,6 +15,7 @@ mod fullscreen;
 mod gallery;
 mod gpu;
 mod left_sidebar;
+mod link;
 mod live;
 mod mask;
 mod menus;
@@ -394,7 +395,10 @@ impl App {
                 self.asked.clear();
                 self.shared.files.clear();
                 self.gallery = Default::default();
-                self.set_status("Connecting…", false);
+                // (getting a dropped connection back: that is what the status says already)
+                if self.shell.again.is_none() {
+                    self.set_status("Connecting…", false);
+                }
             }
             Err(e) => {
                 self.set_status(&format!("Cannot connect: {e}"), true);
@@ -957,7 +961,7 @@ impl App {
             ui.painter().text(
                 r.center_top() + vec2(0.0, 28.0),
                 egui::Align2::CENTER_CENTER,
-                "Drop a picture on a Load image node, anywhere for a new one, or a workflow (.json)",
+                "Drop an image on a Load image node, anywhere for a new one, or a workflow (.json)",
                 theme::semibold(14.0),
                 theme::text(),
             );

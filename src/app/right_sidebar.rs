@@ -196,7 +196,7 @@ impl App {
             ui.add_space(8.0);
             if ui
                 .add_enabled(self.connected, egui::Button::new("Paint mask…"))
-                .on_hover_text("Paint the part of the picture to repaint (its mask output, for inpainting)")
+                .on_hover_text("Paint the part of the image to repaint (its mask output, for inpainting)")
                 .clicked()
             {
                 self.paint_mask(id);
@@ -210,8 +210,8 @@ impl App {
         if let Some(id) = one {
             ui.add_space(8.0);
             if ui
-                .add_enabled(self.connected, egui::Button::new("Choose Picture…"))
-                .on_hover_text("Upload a picture from anywhere on disk to the input folder for this node")
+                .add_enabled(self.connected, egui::Button::new("Choose Image…"))
+                .on_hover_text("Upload an image from anywhere on disk to the input folder for this node")
                 .clicked()
             {
                 self.choose_image(ctx, (self.here(), id));

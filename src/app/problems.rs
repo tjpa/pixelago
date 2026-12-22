@@ -43,7 +43,7 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
         .and_then(|k| t.and_then(|t| t.inputs.iter().find(|i| i.name == *k)));
     let name = inp.map(label).or_else(|| p.input.as_ref().map(|k| k.replace('_', " ")));
     match (p.code.as_deref(), inp) {
-        (Some(code::NO_FILE), Some(i)) if i.ui.image => "choose a picture, or drop one on the node".into(),
+        (Some(code::NO_FILE), Some(i)) if i.ui.image => "choose an image, or drop one on the node".into(),
         (Some(code::NO_FILE), Some(i)) => format!("choose a file for {}", label(i)),
         (Some(code::MISSING_INPUT), Some(i)) if matches!(i.kind, InputKind::Wire { .. }) => {
             format!("connect something to {}", label(i))
@@ -56,7 +56,7 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
             let d = i.ui.decimals;
             format!("{} must be from {} to {}", label(i), shown(lo, d), shown(hi, d))
         }
-        (Some(code::MISSING_FILE), Some(i)) if i.ui.image => format!("{}: choose another picture", p.message),
+        (Some(code::MISSING_FILE), Some(i)) if i.ui.image => format!("{}: choose another image", p.message),
         // (these say which file or input themselves)
         (Some(code::MISSING_FILE | code::UNKNOWN_INPUT), _) => p.message.clone(),
         (Some(code::CYCLE), _) => "its wires go round in a loop: delete one of them".into(),
@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(
             a.problem_lines(&ps),
             [
-                "Load image: choose a picture, or drop one on the node",
+                "Load image: choose an image, or drop one on the node",
                 "Sample: connect something to model",
                 "Sample: start at must be from 0.00 to 10.00",
                 "Sample: top k: a value of the wrong kind",

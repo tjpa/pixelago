@@ -2446,9 +2446,6 @@ impl Canvas {
             if let Some(f) = out.want_files {
                 sh.want_files.insert(f);
             }
-            if out.choose {
-                sh.choose = Some(n.id);
-            }
             if inp.ui.multiline && !n.locked && !covered(r) {
                 changed |= text_box_grip(&mut child, id, n, &inp.name, r, lay, z);
             }
@@ -2599,10 +2596,10 @@ impl Canvas {
             child.style_mut().visuals.disabled_alpha = 1.0;
             child.disable();
         }
-        let text = egui::RichText::new("Choose Picture…").size(11.5 * z);
+        let text = egui::RichText::new("Choose Image…").size(11.5 * z);
         child
             .put(at, egui::Button::new(text))
-            .on_hover_text("Choose a picture on this computer")
+            .on_hover_text("Choose an image on this computer")
             .clicked()
     }
 

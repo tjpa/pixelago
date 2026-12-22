@@ -222,11 +222,11 @@ impl App {
         let Some(pixelago_protocol::Input::Text(file)) =
             self.tab().graph.node(node).and_then(|n| n.lits.get("image")).cloned()
         else {
-            self.set_status("Choose a picture for the Load image node first.", true);
+            self.set_status("Choose an image for the Load image node first.", true);
             return;
         };
         if file.is_empty() {
-            self.set_status("Choose a picture for the Load image node first.", true);
+            self.set_status("Choose an image for the Load image node first.", true);
             return;
         }
         self.mask_wanted = Some((self.here(), node, file.clone()));
@@ -242,7 +242,7 @@ impl App {
         let rgba = img.to_rgba8();
         let (w, h) = (rgba.width() as usize, rgba.height() as usize);
         self.mask_editor = Some(MaskEditor::new(ctx, tab, node, file, w, h, rgba.into_raw()));
-        self.set_status("Paint where the picture is to be repainted.", false);
+        self.set_status("Paint where the image is to be repainted.", false);
         true
     }
 
@@ -355,9 +355,9 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let tip = if m.any() {
-                "Save the picture with this mask as a new file in the input folder, for this node"
+                "Save the image with this mask as a new file in the input folder, for this node"
             } else {
-                "Save the picture with no mask as a new file in the input folder, for this node"
+                "Save the image with no mask as a new file in the input folder, for this node"
             };
             if ui.button("Save").on_hover_text(tip).clicked() {
                 asked = Asked::Save;
@@ -369,7 +369,7 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
     });
     ui.label(
         RichText::new(
-            "Paint where the picture is to be repainted. Scroll to zoom; drag with the right or middle button to move.",
+            "Paint where the image is to be repainted. Scroll to zoom; drag with the right or middle button to move.",
         )
         .color(theme::faint()),
     );

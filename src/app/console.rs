@@ -477,7 +477,7 @@ impl App {
                             if f.ended && ui.add(theme::primary("Restart Engine")).clicked() {
                                 restart = true;
                             }
-                            if picture.is_some() && ui.add(theme::primary("Choose Picture…")).clicked() {
+                            if picture.is_some() && ui.add(theme::primary("Choose Image…")).clicked() {
                                 choose = true;
                             }
                             if node.is_some() && ui.button("Show Node").clicked() {
