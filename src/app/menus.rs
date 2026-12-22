@@ -681,7 +681,7 @@ impl App {
                             .color(theme::text()),
                     );
                     ui.label(
-                        RichText::new(format!("Frontend {}", env!("CARGO_PKG_VERSION")))
+                        RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
                             .color(theme::muted())
                             .size(12.5),
                     );

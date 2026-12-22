@@ -28,6 +28,8 @@ pub enum Setup {
 pub struct Shell {
     pub settings: Settings,
     pub open: bool,
+    /// where the Preferences window was last drawn: the app's area, and the window's middle in it
+    pub prefs_at: Option<(egui::Rect, egui::Pos2)>,
     /// the renderer: WebGPU, WebGL2, Vulkan, ...
     pub renderer: String,
     /// the GPU drawing the window, and its driver's version (as wgpu reports them)
@@ -97,6 +99,7 @@ impl Shell {
             release_pointer: false,
             settings,
             open: false,
+            prefs_at: None,
             renderer: String::new(),
             gpu: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]

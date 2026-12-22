@@ -99,7 +99,7 @@ impl Sec {
                 "Teal",
                 "Orange",
                 "Size",
-                "Scale",
+                "UI scale",
             ],
             Sec::Canvas => &[
                 "On the canvas",
@@ -255,10 +255,22 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
+/// A labelled row of choices, side by side: on more lines where the page is too narrow for them on one.
+fn row_choices(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    row(ui, label, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            add(ui);
+        });
+    });
+}
+
 /// A row with no label (a switch), lined up with the labelled rows' controls.
 fn row_bare(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.add_space(150.0 + ui.spacing().item_spacing.x);
+        // (a name longer than the page is wide goes on more lines)
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         add(ui);
     });
 }
@@ -268,6 +280,11 @@ fn note(ui: &mut egui::Ui, text: &str) {
     row_bare(ui, |ui| {
         ui.add(egui::Label::new(RichText::new(text).color(theme::faint()).size(11.5)).wrap());
     });
+}
+
+/// The Preferences window's own id, by which its place on the screen is kept.
+fn prefs_id() -> egui::Id {
+    egui::Id::new("preferences window")
 }
 
 impl App {
@@ -281,19 +298,29 @@ impl App {
         let menu_open = egui::Popup::is_any_open(ctx);
         let before = self.shell.settings.clone();
         let mut asks = Asks::default();
-        let middle = ctx.content_rect().center();
-        egui::Window::new("Preferences")
+        let screen = ctx.content_rect();
+        let mut window = egui::Window::new("Preferences").id(prefs_id());
+        // (its place is kept in the interface's units: when they change size, or the app's window does, it goes where
+        // it was in proportion, in the middle if it was in the middle)
+        if let Some((was, at)) = self.shell.prefs_at
+            && was != screen
+        {
+            window = window.current_pos(screen.min + (at - was.min) * screen.size() / was.size().max(vec2(1.0, 1.0)));
+        }
+        let shown = window
             // (its own title bar: egui's puts the close button against the resize edge)
             .title_bar(false)
             .collapsible(false)
             .resizable(true)
-            .default_size(vec2(760.0, 520.0))
-            .min_size(vec2(560.0, 360.0))
+            .default_size(vec2(880.0, 640.0))
+            .min_size(vec2(760.0, 360.0))
             .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(middle)
+            .default_pos(screen.center())
             .frame(egui::Frame::window(&ctx.global_style()).inner_margin(0))
             .show(ctx, |ui| {
-                ui.set_min_size(ui.available_size());
+                // (drawn in a part of its own of just the window's size: nothing in a page can make the window larger)
+                let (room, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+                let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(room));
                 // the title bar: the title at the left, the close button inset from the corner (dragging the bar moves
                 // the window)
                 egui::Panel::top("prefs title")
@@ -341,7 +368,7 @@ impl App {
                 let q = self.prefs_query.trim().to_lowercase();
                 // the sections, and the search over them
                 egui::Panel::left("prefs sections")
-                    .exact_size(184.0)
+                    .exact_size(204.0)
                     .resizable(false)
                     .frame(egui::Frame::NONE.fill(theme::field()).inner_margin(8))
                     .show(ui, |ui| {
@@ -415,6 +442,7 @@ impl App {
                         });
                     });
             });
+        self.shell.prefs_at = shown.map(|w| (screen, w.response.rect.center()));
         // Esc closes it, when no field has the keyboard and no menu is open
         if !menu_open && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             open = false;
@@ -639,11 +667,11 @@ impl App {
             }
         }
         let g = "Size";
-        if hit(q, g, "Scale") {
+        if hit(q, g, "UI scale") {
             theme::section(ui, g);
             let s = &mut self.shell.settings;
             let scale_edit = &mut self.shell.scale_edit;
-            row(ui, "Scale", |ui| {
+            row(ui, "UI scale", |ui| {
                 // applied when the slider is let go (applying it while dragging moves the slider under the pointer)
                 let pct = scale_edit.get_or_insert((s.ui_scale * 100.0).round());
                 let id = egui::Id::new("pref scale");
@@ -733,8 +761,7 @@ impl App {
             });
         }
         if style_hit {
-            row(ui, style, |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+            row_choices(ui, style, |ui| {
                 for (_, key, name) in grid_styles {
                     if ui.add(crate::theme::selectable(s.grid_style == key, name)).clicked() {
                         s.grid_style = key.into();
@@ -806,8 +833,7 @@ impl App {
             theme::section(ui, g);
         }
         if hit(q, g, "Wire style") || styles.iter().any(|w| hit(q, g, w.2)) {
-            row(ui, "Wire style", |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+            row_choices(ui, "Wire style", |ui| {
                 for (_, key, name) in styles {
                     if ui.add(crate::theme::selectable(s.wire_style == key, name)).clicked() {
                         s.wire_style = key.into();
@@ -837,8 +863,7 @@ impl App {
         let shows = crate::settings::FULL_SHOWS;
         if hit(q, g, "Fullscreen shows") || shows.iter().any(|(_, n)| hit(q, g, n)) {
             theme::section(ui, g);
-            row(ui, "Fullscreen shows", |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+            row_choices(ui, "Fullscreen shows", |ui| {
                 for (key, name) in shows {
                     if ui.add(crate::theme::selectable(s.full_shows == key, name)).clicked() {
                         s.full_shows = key.into();
@@ -1693,6 +1718,96 @@ mod tests {
             );
             assert!(stale.is_empty(), "{sec:?}: names the page has no row for: {stale:?}");
         }
+    }
+
+    /// The window drawn for a few frames on a screen of this size (in the interface's units); where it is after.
+    fn window_on(a: &mut App, ctx: &egui::Context, screen: egui::Vec2) -> egui::Rect {
+        let mut at = None;
+        for _ in 0..4 {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                ..Default::default()
+            };
+            let _ = ctx.run_ui(raw, |ui| {
+                a.prefs_window(ui.ctx(), 0.0);
+                at = ui.ctx().memory(|m| m.area_rect(prefs_id()));
+            });
+        }
+        at.unwrap()
+    }
+
+    fn with_window() -> (App, egui::Context) {
+        use super::super::{Test, shell::Shell};
+        let mut a = App::with(
+            Shell::with(Settings::default()),
+            "ws://127.0.0.1:8190".into(),
+            Test::default(),
+        );
+        a.shell.open = true;
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        (a, ctx)
+    }
+
+    /// No section's page sets the window's size: it stays as it was, whichever is shown.
+    #[test]
+    fn the_window_keeps_its_size_from_section_to_section() {
+        let (mut a, ctx) = with_window();
+        let mut sizes = vec![];
+        for sec in Sec::ALL {
+            a.shell.settings.prefs_section = sec.key().into();
+            sizes.push((sec, window_on(&mut a, &ctx, vec2(1600.0, 1000.0)).size()));
+        }
+        assert!(sizes.iter().all(|s| s.1 == sizes[0].1), "{sizes:?}");
+    }
+
+    /// Every section's page fits across the window, as it opens and at its narrowest: nothing is cut off at the right.
+    #[test]
+    fn every_page_fits_across_the_window() {
+        let (mut a, ctx) = with_window();
+        let mut wide = vec![];
+        for width in [880.0, 760.0] {
+            let page = width - 204.0 - 2.0 * 18.0;
+            for sec in Sec::ALL {
+                let mut right = 0.0;
+                for _ in 0..3 {
+                    let raw = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1600.0, 2400.0))),
+                        ..Default::default()
+                    };
+                    let _ = ctx.run_ui(raw, |ui| {
+                        let room = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(page, 2400.0));
+                        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(room));
+                        a.prefs_page(&mut ui, sec, "", &mut Asks::default());
+                        right = ui.min_rect().right();
+                    });
+                }
+                if right > page + 0.5 {
+                    wide.push(format!("{sec:?} in a {width} px window: {right} of {page} px"));
+                }
+            }
+        }
+        assert!(wide.is_empty(), "{wide:#?}");
+    }
+
+    /// The interface's scale changed (the screen then holds fewer, larger units): the window stays where it was on it.
+    #[test]
+    fn the_window_stays_in_its_place_when_the_scale_changes() {
+        let (mut a, ctx) = with_window();
+        let screen = vec2(2600.0, 1400.0);
+        for scale in [1.0, 1.25, 1.5, 1.0] {
+            let r = window_on(&mut a, &ctx, screen / scale);
+            let middle = (screen / scale / 2.0).to_pos2();
+            assert!(
+                (r.center() - middle).length() < 2.0,
+                "{scale}: {r:?}, not around {middle:?}"
+            );
+        }
+        // a small screen at twice the size: the window shrinks to what there is
+        let small = vec2(960.0, 540.0);
+        let r = window_on(&mut a, &ctx, small);
+        let room = egui::Rect::from_min_size(egui::Pos2::ZERO, small);
+        assert!(room.expand(0.5).contains_rect(r), "{r:?} in {small:?}");
     }
 
     #[test]
