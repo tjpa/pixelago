@@ -1,0 +1,98 @@
+# Using Pixelago
+
+New here? Start with [your first picture](../README.md#make-your-first-picture), then come back for the details.
+
+## The window
+
+- **The canvas**, in the middle, holds your workflow.
+- **The left panel** has tabs for Nodes, Models, Inputs, Workflows, Variables and the Assistant.
+- **The right panel** shows the selected node's properties, the latest picture, the queue, your outputs, and the
+  workflow as JSON.
+- **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
+  one. **Console** shows the engine's messages.
+
+## Working on the canvas
+
+| To | Do this |
+| --- | --- |
+| Zoom | Turn the wheel, or pinch |
+| Move the view | Drag with the right or middle button, or hold Space and drag |
+| See the whole workflow | F |
+| Add a node | Double-click empty space and search, or click one in the Nodes tab |
+| Connect two nodes | Drag from an output to an input of the same colour |
+| Add a node already connected | Drag a wire onto empty space, then choose a node that fits |
+| Disconnect | Drag the wire out of its input |
+| Select several | Drag a box around them (Shift adds to the selection) |
+| Rename a node | Double-click its header |
+| Resize a node | Drag its bottom-right corner; double-click the corner to undo it |
+| Bend a wire | Double-click it to add a dot, then drag the dot |
+
+Useful keys (change them in **Preferences > Keymap**):
+
+| Key | Action |
+| --- | --- |
+| Ctrl+Enter | Run |
+| T | Templates |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D | Copy, cut, paste, duplicate |
+| Ctrl+F | Find a node |
+| Ctrl+G | Group the selection |
+| Ctrl+B | Bypass: the workflow runs as if the node weren't there |
+| Ctrl+M | Mute: the node, and what depends on it, doesn't run |
+| Alt+C | Collapse |
+
+**Help > Keyboard shortcuts** has the full list.
+
+## Running
+
+**Run** sends the workflow to the engine. The number beside it sets how many runs to queue. The menu on the button
+has two more modes: **Repeat** runs back to back until you stop it, and **Live** runs after each edit.
+
+To get a different picture each time, set the seed to change after each run.
+
+- Problems are marked on their nodes in red, with the reason, while you edit.
+- Nodes marked **cached** won't run again, because nothing they depend on has changed.
+- The **Queue** tab shows what's waiting. You can reorder or cancel runs there. Below it is a history of past runs,
+  and you can open the workflow of any of them.
+
+## Pictures and workflows
+
+- **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image
+  tab. This works for pictures Pixelago saved.
+- **Use a picture as input:** drop it on a **Load image** node, or press **Use as input** in the Image tab.
+- **Make your own templates:** **File > Save as template…** keeps a workflow to start from again.
+
+Where things are kept:
+
+| | Linux | Windows |
+| --- | --- | --- |
+| Pictures | `~/Pictures/Pixelago` | `Pictures\Pixelago` |
+| Workflows and inputs | `~/.local/share/pixelago` | `%LOCALAPPDATA%\pixelago` |
+| Settings | `~/.config/pixelago` | `%APPDATA%\pixelago` |
+
+## The Assistant
+
+Ask the Assistant for what you want in your own words, and it builds, changes and runs the workflow for you. It runs
+on your computer like everything else, and needs [a language model](models.md#the-assistant).
+
+It asks before it removes nodes, and **Undo** takes back anything it did.
+
+## If memory is tight
+
+Pixelago adjusts to your card by itself. To leave more room for other programs:
+
+- **Engine > Free memory** unloads the models now. The next run loads them again.
+- **Preferences > Engine > Unload models when idle** does the same after a while without a run.
+- **Preferences > Engine > Release text encoders after encoding** uses less memory during a run. A new prompt then
+  takes longer, because the text encoder has to be loaded again.
+
+## Updates
+
+Pixelago checks for a new version once a day and shows **Update available** in the bottom bar. It checks each
+download's signature before installing it. You can go back to the previous version in **Preferences > About**.
+
+## Reporting a problem
+
+**Help > Report a problem…** opens a report for you to read first. It has your versions, graphics card and memory, the
+kinds of node in the workflow, and the end of the engine's log. It leaves out pictures and prompts, and hides your
+home folder and model file names. Nothing is sent until you press Send.

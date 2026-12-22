@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Pixelago's frontend in the browser: the WebAssembly build draws into #pixelago (built by build-web.sh) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixelago</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1b1b; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; font: 14px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="note">Loading Pixelago...</div>
+<canvas id="pixelago"></canvas>
+<script type="module">
+  import init from "./pixelago-frontend.js";
+  init().then(() => document.getElementById("note").remove()).catch((e) => {
+    document.getElementById("note").textContent = "Pixelago could not start: " + e;
+  });
+  // While ./watch-web.sh runs it writes each build's time into dev-reload, and the page reloads on a new one;
+  // build-web.sh leaves it empty (as in every package): one request, then nothing.
+  const devReload = () => fetch("dev-reload", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null));
+  devReload().then((first) => {
+    if (!first) return;
+    setInterval(() => devReload().then((t) => t && t !== first && location.reload()).catch(() => {}), 1000);
+  }).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+Five new model families, an Assistant that builds workflows for you, and model downloads for every template.
+
+New models and templates
+- Qwen-Image 2.1 (text to image, editing, transparent pictures), Krea 2 Turbo (text to image, style reference) and Ideogram 4.6 (text to image, editing, magic prompt).
+- SeedVR2: enlarges a picture 4 times and restores its detail.
+- Qwen3.5 and MiniMax's own expander turn a short request into a full description, for MiniMax-H3 and Qwen-Image 2.1.
+- Inpainting: paint a mask over a Load image node's picture. Also new: a hires-fix template, upscaling nodes, and tiled encoding and decoding for large pictures.
+
+New in the app
+- The Assistant: ask for what you want in your own words, and it builds, changes and runs the workflow. It runs on your computer.
+- Press Run and Pixelago offers to download the model files you are missing. Downloads carry on after a stop.
+- Models, inputs, workflows and outputs can be managed in the app, in tabs beside the canvas.
+- Run once, repeatedly, or live as you edit. Variables, seed controls, and a large editor for prompts.
+- Resize nodes from any corner, snap as you drag, and work full screen.
+- Open WebP, JPEG, TIFF, GIF, BMP and more; save as PNG, WebP, TIFF or QOI.
+- Clearer messages when a run fails, and Help > Report a problem.
+
+Engine
+- Large models run on smaller cards more often, and memory can be freed from the Engine menu or when idle.
+- FLUX.2 Klein's fp8 files should now run on RTX 30 cards, more slowly. This has not been tested on a real one.
+- An engine used from another computer now asks for an access token, and can use an encrypted connection (TLS).
+
+If your engine runs on another computer, update it together with the app.

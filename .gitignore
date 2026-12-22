@@ -1,0 +1,7 @@
+/target
+/dist
+
+# design working files
+/.impeccable/
+/.codex/
+/dist-native

@@ -1,0 +1,80 @@
+//! One workflow tab's state: everything that belongs to one open graph. `App` keeps the open tabs in a list and
+//! reaches the one it works on through `tab()` / `tab_mut()` (the one shown, or while a job's message is applied,
+//! that job's); switching tabs changes which one that is and copies nothing. What every tab shares (the engine, the
+//! catalog, the queue, the settings, the canvas's shared state in `canvas::Shared`) stays in `App`.
+
+use std::collections::HashMap;
+
+use egui::TextureHandle;
+
+use super::doc;
+use crate::canvas::Canvas;
+use crate::editor::EGraph;
+
+pub struct TabState {
+    /// the tab's number (stays with it as it moves along the strip; jobs and uploads name their tab by it)
+    pub id: u64,
+    pub graph: EGraph,
+    /// the canvas: its view, selection and marks of runs
+    pub canvas: Canvas,
+    /// the JSON tab's text, and whether it was edited since it was made from the graph
+    pub graph_text: String,
+    pub json_dirty: bool,
+    /// undo and redo
+    pub history: doc::History,
+    /// the file name and the graph as last saved or opened
+    pub doc: doc::Doc,
+    /// the pictures on nodes (previews, images), kept alive here
+    pub textures: HashMap<u32, TextureHandle>,
+    /// the file each node's picture shows (the gallery's)
+    pub node_pic: HashMap<u32, String>,
+    /// the last image a job of this tab made, its size and its name
+    pub image: Option<(TextureHandle, [usize; 2], String)>,
+    /// the shown image's file name and PNG (for "Use as input")
+    pub image_png: Option<(String, Vec<u8>)>,
+    /// the image's texture was freed (the graphics card failed: `gpu`), to be made again from `image_png`
+    pub image_freed: bool,
+    /// the job's nodes as they finish: title, and seconds (None: from the cache)
+    pub times: Vec<(String, Option<f64>)>,
+    /// the job's progress (step, steps), and when it started (app time)
+    pub progress: Option<(u32, u32)>,
+    pub started: f64,
+    /// the status bar's text while this tab is shown, and whether it is an error
+    pub status: String,
+    pub error: bool,
+    /// when this tab's last job ended (app time)
+    pub ended: f64,
+    /// how Run runs for this tab: once, live or repeating
+    pub run_mode: super::run_modes::ModeState,
+}
+
+impl TabState {
+    pub fn new(id: u64) -> TabState {
+        TabState {
+            id,
+            graph: EGraph::default(),
+            canvas: Canvas::default(),
+            graph_text: String::new(),
+            json_dirty: false,
+            history: Default::default(),
+            doc: Default::default(),
+            textures: HashMap::new(),
+            node_pic: HashMap::new(),
+            image: None,
+            image_png: None,
+            image_freed: false,
+            times: Vec::new(),
+            progress: None,
+            started: 0.0,
+            status: String::new(),
+            error: false,
+            ended: 0.0,
+            run_mode: Default::default(),
+        }
+    }
+
+    /// Changes would be lost by closing it: unsaved changes to a named graph, or to an untitled one with nodes.
+    pub fn unsaved(&self) -> bool {
+        self.doc.unsaved_changes() && (self.doc.name.is_some() || !self.graph.nodes.is_empty())
+    }
+}

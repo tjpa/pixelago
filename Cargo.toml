@@ -1,0 +1,44 @@
+[package]
+name = "pixelago-frontend"
+version = "0.2.11"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Pixelago's frontend: a node editor for the Pixelago engine, native and in the browser"
+
+# (the packages' licence files: the build scripts run it)
+[workspace]
+members = ["tools/licences"]
+
+[dependencies]
+eframe = { version = "0.35.0", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland"] }
+egui = "0.35.0"
+ewebsock = { version = "0.8.0", features = ["tls"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "tga", "qoi", "pnm"] }
+pixelago-protocol = { version = "0.1.0", path = "../pixelago-engine/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
+# (each piece of a file put on the engine carries its SHA-256: transfers.rs; and the model fetch's checks)
+sha2 = "0.11.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+notify-rust = "4.19.0"
+# native file dialogs (the desktop portal over D-Bus)
+rfd = "0.16"
+ring = "0.17.14"
+ureq = "3.5.2"
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
+
+# (closing the handles a restart would hand the new version: installer::launch)
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+# (a fake engine for the connection's tests: the WebSocket ewebsock already uses natively)
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tungstenite = { version = "0.24.0", default-features = false, features = ["handshake"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+# (the browser's file dialogs: webfile.rs)
+js-sys = "0.3.107"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = ["Window", "Document", "HtmlCanvasElement", "HtmlElement", "Element", "Location", "Performance", "Storage", "console", "Notification", "NotificationOptions", "NotificationPermission", "Navigator", "Clipboard"] }

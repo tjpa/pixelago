@@ -1,0 +1,1135 @@
+//! The app: connect to an engine, build a graph from the palette on the node canvas (or edit it as JSON), run it,
+//! follow the job on the nodes (progress, the sampler's preview, problems at their node and input), see the image.
+//! Dropping a picture (PNG, JPEG, WebP, TIFF, QOI, GIF, BMP, TGA or PNM) on the window uploads it to the engine for a Load image node; dropping a .json opens
+//! it. Graph files, undo and the clipboard are in `doc`, the gallery in `gallery`. A 200-node test graph and a
+//! benchmark measure the canvas.
+
+mod agent;
+mod bars;
+mod console;
+mod doc;
+mod fetches;
+mod files;
+mod find;
+mod fullscreen;
+mod gallery;
+mod gpu;
+mod left_sidebar;
+mod live;
+mod mask;
+mod menus;
+mod messages;
+mod models;
+mod monitor;
+mod prefs;
+mod properties;
+mod queue;
+#[cfg(not(target_arch = "wasm32"))]
+mod reporting;
+mod resolve;
+mod right_sidebar;
+mod run_modes;
+mod selbar;
+#[cfg(not(target_arch = "wasm32"))]
+mod setup;
+mod shell;
+mod stats;
+mod tab;
+mod templates;
+mod text_editor;
+mod transfers;
+#[cfg(not(target_arch = "wasm32"))]
+mod updates;
+mod variables;
+mod window;
+mod workflows;
+
+use std::collections::{BTreeSet, HashMap};
+
+use egui::{TextureOptions, vec2};
+use pixelago_protocol::{ClientMsg, NodeTypeSpec, ServerMsg};
+
+use crate::canvas::{self, Picture};
+use crate::conn::{Conn, Incoming};
+use crate::editor::{Catalog, EGraph};
+use crate::theme;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Node,
+    Image,
+    Queue,
+    Gallery,
+    Json,
+}
+
+impl Tab {
+    const ALL: [Tab; 5] = [Tab::Node, Tab::Image, Tab::Queue, Tab::Gallery, Tab::Json];
+
+    /// Its name in the settings.
+    fn key(self) -> &'static str {
+        match self {
+            Tab::Node => "properties",
+            Tab::Image => "image",
+            Tab::Queue => "queue",
+            Tab::Gallery => "gallery",
+            Tab::Json => "json",
+        }
+    }
+
+    fn from_key(k: &str) -> Tab {
+        Tab::ALL.into_iter().find(|t| t.key() == k).unwrap_or(Tab::Node)
+    }
+
+    /// Its name on the rail and in View's menu.
+    fn label(self) -> &'static str {
+        match self {
+            Tab::Node => "Properties",
+            Tab::Image => "Image",
+            Tab::Queue => "Queue",
+            Tab::Gallery => "Outputs",
+            Tab::Json => "JSON",
+        }
+    }
+}
+
+/// The canvas benchmark: pans the view for a number of frames, recording each frame's CPU time and interval.
+struct Bench {
+    frames: u32,
+    cpu: Vec<f32>,
+    dt: Vec<f32>,
+}
+
+pub struct App {
+    url: String,
+    conn: Option<Conn>,
+    connected: bool,
+    engine: String,
+    catalog: Vec<NodeTypeSpec>,
+    /// the catalog in the engine's order (a node's type is its position in it, for the graph check)
+    engine_catalog: Vec<NodeTypeSpec>,
+    /// the graph check while editing
+    live: live::Live,
+    cat: Catalog,
+    /// the open workflows, in the strip's order: each one's graph, view, undo, marks of runs and so on
+    tabs: Vec<tab::TabState>,
+    /// the tab `tab()` is: the one shown, or while a job's message is applied, that job's (see `lend`)
+    cur: usize,
+    /// what every tab's canvas shares: the engine's files and ports, the canvas preferences
+    shared: canvas::Shared,
+    /// the right sidebar's shown tab
+    right_tab: Tab,
+    /// the queue, the history, this window's jobs (protocol 5)
+    runs: queue::Runs,
+    /// the palette's search text
+    palette_query: String,
+    /// the engine's protocol number (shown beside its address; an engine the app uses has every feature the app asks
+    /// of one: version.rs)
+    protocol: u32,
+    /// what the app watches on the engine has been asked for (`subscribe`: at once, or, from another machine, once
+    /// the engine has taken the access token)
+    subscribed: bool,
+    gallery: gallery::Gallery,
+    /// folders asked for since connecting
+    asked: BTreeSet<String>,
+    /// uploads waiting for the engine's name: by the number of the message that sent each, the tab and the node to
+    /// set
+    uploads: HashMap<u64, (u64, u32)>,
+    upload_count: u32,
+    /// Paint mask: the picture it waits for (tab, Load image node, file), and the editor once open
+    mask_wanted: Option<(u64, u32, String)>,
+    mask_editor: Option<mask::MaskEditor>,
+    /// the large text editor, while one is open
+    text_editor: Option<text_editor::TextEditor>,
+    /// the graphics card's errors, lived through (`gpu`)
+    gpu: gpu::Gpu,
+    /// files dropped on the window, and where (`crate::drag`)
+    drops: crate::drag::Drops,
+    bench: Option<Bench>,
+    bench_result: String,
+    /// test switches (native, from the environment): PIXELAGO_AUTORUN runs the graph once connected; PIXELAGO_SAVE
+    /// names a file for the received PNG and PIXELAGO_SCREENSHOT one for a screenshot of the window, then it closes;
+    /// PIXELAGO_BENCH loads the 200-node test graph, benchmarks the canvas, prints the result and closes
+    test: Test,
+    /// settings, a local engine, file dialogs
+    shell: shell::Shell,
+    /// model files a run waits on (the window that fetches them)
+    need: Option<models::Need>,
+    /// what the engine and the app said (the console), and the card saying what failed
+    console: console::Console,
+    /// the canvas filling the screen, and the window or page with it (not kept)
+    full: fullscreen::Fullscreen,
+    failure: Option<console::Failure>,
+    /// a report of the failure being looked over or sent (native)
+    #[cfg(not(target_arch = "wasm32"))]
+    report: Option<reporting::Draft>,
+    /// random numbers for seeds (xorshift)
+    rng: u64,
+    /// the open workflows (tabs)
+    wfs: workflows::Workflows,
+    /// the recent frames, for the stats box
+    stats: stats::Stats,
+    /// the engine machine's load as last told (protocol 7)
+    system: Option<pixelago_protocol::SystemStats>,
+    /// the left sidebar's search fields
+    left: left_sidebar::LeftSidebar,
+    /// the Templates tab
+    tpl: templates::Templates,
+    /// the assistant's conversation
+    agent: agent::Agent,
+    /// what the nodes' families were last worked out from (`resolve_nodes`)
+    resolving: Option<(u64, u64, usize, u64)>,
+    /// the windows the menus open
+    menus: menus::Menus,
+    /// the panels go back to their stored widths this frame (Preferences, Reset panel widths)
+    reset_panels: bool,
+    /// the Preferences window's search
+    prefs_query: String,
+    /// the variables library the engine keeps (protocol 15): the global variables and the environments
+    lib: crate::editor::vars::Library,
+    /// when the library was last changed here and not yet saved to the engine
+    lib_dirty: Option<f64>,
+    /// the engine's files: the browsers, the trash, what this connection may do (protocol 16)
+    files: files::Files,
+    /// large files put on and got from the engine (protocol 17)
+    transfers: crate::transfers::Transfers,
+}
+
+#[derive(Default)]
+struct Test {
+    autorun: bool,
+    save: Option<String>,
+    screenshot: Option<String>,
+    bench: bool,
+    /// frames left before the screenshot (the image is shown first)
+    shoot_in: Option<u32>,
+    /// take the screenshot at this sampler step instead of after the job
+    shot_at_step: Option<u32>,
+    /// a graph file to open instead of the first preset
+    open: Option<String>,
+    /// a node to select (and show in Properties)
+    select: Option<u32>,
+    /// a zoom to set once the graph is fitted, about the selected node (or the view's middle)
+    zoom: Option<f32>,
+    /// PIXELAGO_SETTINGS: open Settings
+    settings: bool,
+    /// PIXELAGO_COMPARE: print the check's problems, then submit the graph and print the engine's (a valid graph is
+    /// not run), then close
+    compare: bool,
+    /// PIXELAGO_MARKS: run, then change Save image's prefix, print the nodes marked cached once the check answers,
+    /// run again and print the nodes the engine reused, then close. The stage: 1 first run, 2 edited, 3 marked (run
+    /// next), 4 second run asked, 5 accepted
+    marks: u8,
+    /// a screenshot without a run has been planned
+    shot_planned: bool,
+    /// PIXELAGO_AGENT_EVAL: run the assistant's test set (agent::eval), write the report, then close
+    #[cfg(not(target_arch = "wasm32"))]
+    eval: Option<agent::eval::Eval>,
+    /// PIXELAGO_TEST_GPU_FAIL: make a texture fail on the first frame (`App::test_gpu_fail`)
+    #[cfg(not(target_arch = "wasm32"))]
+    gpu_fail: bool,
+}
+
+impl Test {
+    /// A test switch is on: the stored workflows are neither read nor written.
+    fn any(&self) -> bool {
+        self.autorun
+            || self.save.is_some()
+            || self.screenshot.is_some()
+            || self.bench
+            || self.open.is_some()
+            || self.compare
+            || self.marks > 0
+            || self.settings
+            || self.evaluating()
+    }
+
+    /// The assistant's test set is running (PIXELAGO_AGENT_EVAL; native only).
+    fn evaluating(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.eval.is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    fn from_env() -> Test {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Test {
+                autorun: std::env::var("PIXELAGO_AUTORUN").is_ok() || std::env::var("PIXELAGO_MARKS").is_ok(),
+                marks: std::env::var("PIXELAGO_MARKS").is_ok() as u8,
+                save: std::env::var("PIXELAGO_SAVE").ok(),
+                screenshot: std::env::var("PIXELAGO_SCREENSHOT").ok(),
+                bench: std::env::var("PIXELAGO_BENCH").is_ok(),
+                shoot_in: None,
+                shot_at_step: std::env::var("PIXELAGO_SHOT_AT_STEP").ok().and_then(|v| v.parse().ok()),
+                open: std::env::var("PIXELAGO_OPEN").ok(),
+                select: std::env::var("PIXELAGO_SELECT").ok().and_then(|v| v.parse().ok()),
+                zoom: std::env::var("PIXELAGO_ZOOM").ok().and_then(|v| v.parse().ok()),
+                settings: std::env::var("PIXELAGO_SETTINGS").is_ok(),
+                compare: std::env::var("PIXELAGO_COMPARE").is_ok(),
+                shot_planned: false,
+                eval: agent::eval::Eval::from_env(),
+                gpu_fail: std::env::var("PIXELAGO_TEST_GPU_FAIL").is_ok(),
+            }
+        }
+        // in the browser: `?bench` in the page's address
+        #[cfg(target_arch = "wasm32")]
+        Test {
+            bench: web_sys::window()
+                .and_then(|w| w.location().search().ok())
+                .is_some_and(|q| q.contains("bench")),
+            ..Test::default()
+        }
+    }
+}
+
+/// A start for the seeds' random numbers: the clock.
+fn entropy() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_nanos() as u64);
+    #[cfg(target_arch = "wasm32")]
+    let t = web_sys::window()
+        .and_then(|w| w.performance())
+        .map_or(1.0, |p| (p.time_origin() + p.now()) * 1000.0) as u64;
+    // (never zero: xorshift stays at zero)
+    (t ^ 0x9e37_79b9_7f4a_7c15).max(1)
+}
+
+impl App {
+    /// `url`: the engine to connect to; None takes the address in Settings.
+    pub fn new(cc: &eframe::CreationContext<'_>, url: Option<String>) -> App {
+        crate::theme::apply(&cc.egui_ctx);
+        #[allow(unused_mut)]
+        let mut shell = shell::Shell::new();
+        let url = url.unwrap_or_else(|| shell.settings.engine_url.clone());
+        // the browser always talks to the engine that served the page: Settings shows that address
+        #[cfg(target_arch = "wasm32")]
+        {
+            shell.settings.engine_url = url.clone();
+        }
+        let mut app = App::with(shell, url, Test::from_env());
+        // (the graphics card's errors, as running out of its memory, are lived through rather than closing the app)
+        gpu::install(cc, app.gpu_errors());
+        app.apply_settings(&cc.egui_ctx);
+        // (on X11, the part of the window a resize uncovers shows the panel's colour until the app draws it)
+        #[cfg(target_os = "linux")]
+        window::x11_background(cc, theme::panel());
+        app.connect(&cc.egui_ctx);
+        app
+    }
+
+    /// The app's state before a window or an engine: one empty tab, not connected (`new`; tests build it alone).
+    fn with(shell: shell::Shell, url: String, test: Test) -> App {
+        let mut app = App {
+            url,
+            conn: None,
+            connected: false,
+            engine: String::new(),
+            catalog: Vec::new(),
+            engine_catalog: Vec::new(),
+            live: Default::default(),
+            cat: Catalog::new(),
+            tabs: vec![tab::TabState::new(1)],
+            cur: 0,
+            shared: Default::default(),
+            right_tab: Tab::Node,
+            runs: queue::Runs {
+                batch: 1,
+                ..Default::default()
+            },
+            palette_query: String::new(),
+            protocol: 0,
+            subscribed: false,
+            gallery: Default::default(),
+            asked: BTreeSet::new(),
+            uploads: HashMap::new(),
+            upload_count: 0,
+            mask_wanted: None,
+            mask_editor: None,
+            text_editor: None,
+            gpu: Default::default(),
+            drops: Default::default(),
+            bench: None,
+            bench_result: String::new(),
+            test,
+            need: None,
+            console: Default::default(),
+            full: Default::default(),
+            failure: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            report: None,
+            shell,
+            rng: entropy(),
+            wfs: workflows::Workflows::new(),
+            stats: Default::default(),
+            system: None,
+            left: Default::default(),
+            tpl: Default::default(),
+            agent: Default::default(),
+            resolving: None,
+            menus: Default::default(),
+            reset_panels: false,
+            prefs_query: String::new(),
+            lib: Default::default(),
+            lib_dirty: None,
+            files: Default::default(),
+            transfers: Default::default(),
+        };
+        app.right_tab = Tab::from_key(&app.shell.settings.right_tab);
+        app.tabs[0].status = "Not connected.".into();
+        app.shared.prefs = canvas::Prefs::of(&app.shell.settings);
+        app
+    }
+
+    fn connect(&mut self, ctx: &egui::Context) {
+        let ctx2 = ctx.clone();
+        match Conn::open(&self.url, move || ctx2.request_repaint()) {
+            Ok(c) => {
+                self.conn = Some(c);
+                self.asked.clear();
+                self.shared.files.clear();
+                self.gallery = Default::default();
+                self.set_status("Connecting…", false);
+            }
+            Err(e) => {
+                self.set_status(&format!("Cannot connect: {e}"), true);
+                self.on_connect_failed(ctx.input(|i| i.time));
+            }
+        }
+    }
+
+    fn set_status(&mut self, s: &str, error: bool) {
+        let t = self.tab_mut();
+        t.status = s.to_string();
+        t.error = error;
+        // (an error stays in the console after the status moves on)
+        if error {
+            self.note(s, true);
+        }
+    }
+
+    /// Tells the engine this app's memory settings: when to unload its models (seconds; 0 never), and whether to
+    /// release text encoders after encoding.
+    pub(crate) fn send_memory_settings(&mut self) {
+        let s = &self.shell.settings;
+        let m = ClientMsg::MemorySettings {
+            idle_unload: s.unload_minutes.saturating_mul(60),
+            release_text_encoders: s.release_text_encoders,
+        };
+        if let Some(c) = &mut self.conn {
+            c.send(&m);
+        }
+    }
+
+    /// Lets the engine go, however the connection ends (Engine > Disconnect, another address, the engine stopped or
+    /// too old, the connection closed or never made): what waited on its answers is forgotten with it, as no answer
+    /// will come: the jobs this window had queued or running, saves not yet answered (and tabs waiting on one to
+    /// close), and uploads on their way.
+    pub(crate) fn disconnect(&mut self) {
+        self.conn = None;
+        self.connected = false;
+        self.system = None;
+        self.forget_jobs();
+        self.agent_forget();
+        self.wfs.forget_saves();
+        self.uploads.clear();
+        self.files = Default::default();
+        self.subscribed = false;
+        self.transfers.on_closed();
+    }
+
+    /// Asks the engine to unload its models now (Engine > Free memory); its answer goes to the status bar.
+    fn free_memory(&mut self) {
+        if let Some(c) = &mut self.conn {
+            c.send(&ClientMsg::FreeMemory);
+            self.set_status("Freeing memory…", false);
+        }
+    }
+
+    /// Whether this app started the engine it uses (native), and so reads the engine's log file.
+    fn reads_engine_log(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.shell.local.is_some()
+        }
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// Adds an app note to the console, after what the engine has logged so far (the engine logs a job's end before
+    /// it says so to the app, so its last lines come first).
+    fn note(&mut self, s: &str, error: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.shell.local.is_some() {
+            self.console
+                .read_engine_now(&crate::settings::dir().join("engine.log"), 0.0);
+        }
+        self.console.push(console::From::App, s, error);
+    }
+
+    /// The shown graph with its nodes bottom to top, as they are drawn (`Canvas::stacked`): as it is saved, exported
+    /// or kept as a template, so it stacks as it was left when opened again.
+    fn stacked(&self) -> crate::editor::EGraph {
+        self.tab().canvas.stacked(&self.tab().graph)
+    }
+
+    fn sync_json(&mut self) {
+        let t = &mut self.tabs[self.cur];
+        t.graph_text = serde_json::to_string_pretty(&t.graph.to_file(&self.cat)).unwrap_or_default();
+        t.json_dirty = false;
+    }
+
+    fn load_json(&mut self, json: &str) {
+        // the file form: a layout, if it has one, is kept
+        match serde_json::from_str::<serde_json::Value>(json)
+            .map_err(|e| e.to_string())
+            .and_then(|v| EGraph::from_file(&v, &self.cat))
+        {
+            Ok(g) => self.set_graph(g, true),
+            Err(e) => self.set_status(&format!("Invalid Pixelago workflow: {e}"), true),
+        }
+    }
+
+    /// Where a new node of `kind` goes: `at`, or the first place right of it (then in rows below) that no node covers.
+    fn free_spot(&self, at: egui::Pos2, kind: &str) -> egui::Pos2 {
+        use crate::editor::{NODE_W, node_height, picture_room};
+        let h = node_height(self.cat.get(kind)) + picture_room(self.cat.get(kind));
+        let covered = |p: egui::Pos2| {
+            let r = egui::Rect::from_min_size(p, vec2(NODE_W, h)).expand(10.0);
+            self.tab()
+                .graph
+                .nodes
+                .iter()
+                .any(|n| r.intersects(egui::Rect::from_min_size(n.pos, self.tab().canvas.size(n, &self.cat))))
+        };
+        for row in 0..20 {
+            for col in 0..4 {
+                let p = at + vec2(col as f32 * (NODE_W + 40.0), row as f32 * 60.0);
+                if !covered(p) {
+                    return p;
+                }
+            }
+        }
+        at
+    }
+
+    /// Shows an RGBA picture on a node (and keeps its texture).
+    fn picture(&mut self, ctx: &egui::Context, node: u32, size: [usize; 2], rgba: &[u8]) {
+        let img = texture_image(ctx, size, rgba);
+        let tab = self.tab_mut();
+        match tab.textures.get_mut(&node) {
+            Some(t) => t.set(img, TextureOptions::LINEAR),
+            None => {
+                let t = ctx.load_texture(format!("node {node}"), img, TextureOptions::LINEAR);
+                tab.textures.insert(node, t);
+            }
+        }
+        let tex = tab.textures[&node].id();
+        tab.canvas.pictures.insert(
+            node,
+            Picture {
+                tex,
+                size: vec2(size[0] as f32, size[1] as f32),
+            },
+        );
+    }
+
+    /// Asks the engine for the folders' file lists the widgets need (each once a connection, unless `again`).
+    fn ask_files(&mut self, again: bool) {
+        let want: Vec<String> = std::mem::take(&mut self.shared.want_files).into_iter().collect();
+        let Some(c) = &mut self.conn else { return };
+        if !self.connected {
+            return;
+        }
+        for f in want {
+            if again || self.asked.insert(f.clone()) {
+                c.send(&ClientMsg::ListFiles { folder: f });
+            }
+        }
+    }
+
+    /// Files dropped on the window: each picture is uploaded for the Load image node it was dropped on, else the
+    /// selected one, else a new one (where it was dropped is `crate::drag`'s); dropped on Inputs, each is kept in the
+    /// input folder under its own name.
+    fn dropped(&mut self, ctx: &egui::Context) {
+        let Some((files, pointer)) = self.drops.ready(ctx) else {
+            return;
+        };
+        // (dropped on Inputs: uploaded into its folder under their own names)
+        let inputs = self.drop_on_inputs(pointer).then(|| self.inputs_folder());
+        // (natively, where the engine takes files in pieces: put a piece at a time, never read whole; on Models, models)
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.transfers_supported() {
+            let to = match &inputs {
+                Some(to) => Some((files::INPUT, to.clone())),
+                None if self.drop_on(files::MODELS, pointer) => Some((files::MODELS, self.drop_folder(files::MODELS))),
+                None => None,
+            };
+            let paths: Vec<std::path::PathBuf> = files.iter().filter_map(|f| f.path.clone()).collect();
+            if let Some((root, to)) = to
+                && paths.len() == files.len()
+            {
+                self.upload_paths(root, &to, paths);
+                return;
+            }
+        }
+        for f in files {
+            #[allow(unused_mut)]
+            let mut bytes = f.bytes.as_ref().map(|b| b.to_vec());
+            #[cfg(not(target_arch = "wasm32"))]
+            if bytes.is_none() {
+                bytes = f.path.as_ref().and_then(|p| std::fs::read(p).ok());
+            }
+            let name = if f.name.is_empty() {
+                f.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            } else {
+                f.name.clone()
+            };
+            let Some(bytes) = bytes else {
+                self.set_status(&format!("Cannot read the dropped file {name}."), true);
+                continue;
+            };
+            match &inputs {
+                Some(to) => self.upload_input(&name, bytes, to),
+                None => self.open_file(ctx, &name, bytes, pointer),
+            }
+        }
+    }
+
+    /// A file dropped on the window or chosen in an Open dialog: a .json opens as the graph; a picture Pixelago
+    /// saved (dropped anywhere but on a Load image node) opens the graph that made it; any other is uploaded for a Load
+    /// image node.
+    fn open_file(&mut self, ctx: &egui::Context, name: &str, bytes: Vec<u8>, pointer: Option<egui::Pos2>) {
+        {
+            if name.to_lowercase().ends_with(".json") {
+                let stem = name.trim_end_matches(".json").trim_end_matches(".JSON").to_string();
+                // (read first: a file that is no workflow opens no tab)
+                let read = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .map_err(|e| e.to_string())
+                    .map(|v| (EGraph::from_file(&v, &self.cat).err(), v));
+                match read {
+                    Err(e) => self.cannot_open(Some(&stem), &e, None),
+                    Ok((Some(e), v)) => self.cannot_open(Some(&stem), &e, Some(&v)),
+                    Ok((None, v)) => {
+                        self.open_tab();
+                        self.open_value(Some(stem), &v);
+                        // a dropped file is not in the engine's folder yet: Save puts it there
+                        self.tab_mut().doc.saved = EGraph::default();
+                        self.opened();
+                    }
+                }
+                return;
+            }
+            let Some(img) = crate::picture::decode(&bytes) else {
+                self.set_status(
+                    &format!("{name} is not a {}, or a graph (.json).", crate::picture::KINDS),
+                    true,
+                );
+                return;
+            };
+            // an image Pixelago saved, dropped anywhere but on a Load image node, opens the graph that made it
+            let on_load = pointer
+                .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
+                .is_some_and(|id| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadImage"));
+            if !on_load && let Some(v) = crate::picture::graph(&bytes) {
+                self.open_tab();
+                self.open_value(None, &v);
+                self.tab_mut().doc.saved = EGraph::default();
+                self.opened();
+                self.set_status(
+                    &format!("Opened the graph that made {name} (drop it on a Load image node to use the image)."),
+                    false,
+                );
+                return;
+            }
+            self.upload_image(ctx, name, bytes, img, pointer);
+        }
+    }
+
+    /// Uploads an image for the Load image node under `pointer`, else the selected one, else a new one.
+    fn upload_image(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+        bytes: Vec<u8>,
+        img: image::DynamicImage,
+        pointer: Option<egui::Pos2>,
+    ) {
+        {
+            let is_load = |g: &EGraph, id: u32| g.node(id).is_some_and(|n| n.kind == "LoadImage");
+            // Where the drop's place is known, the Load image node under it takes the picture, and a drop elsewhere
+            // makes a new one; where it isn't, a selected Load image node takes it.
+            let target = match pointer {
+                Some(p) => self
+                    .tab()
+                    .canvas
+                    .node_at(p, &self.tab().graph, &self.cat)
+                    .filter(|id| is_load(&self.tab().graph, *id)),
+                None => self
+                    .tab()
+                    .canvas
+                    .selected
+                    .iter()
+                    .copied()
+                    .find(|id| is_load(&self.tab().graph, *id)),
+            };
+            let node = match target {
+                Some(id) => id,
+                None => {
+                    if !self.cat.contains_key("LoadImage") {
+                        self.set_status("This engine has no Load image node.", true);
+                        return;
+                    }
+                    let at = self.free_spot(
+                        pointer
+                            .map(|p| self.tab().canvas.to_canvas(p))
+                            .unwrap_or(self.tab().canvas.center()),
+                        "LoadImage",
+                    );
+                    let id = self.tabs[self.cur].graph.add("LoadImage", at, &self.cat);
+                    self.tab_mut().canvas.selected.clear();
+                    self.tab_mut().canvas.selected.insert(id);
+                    id
+                }
+            };
+            let rgba = img.to_rgba8();
+            let size = [rgba.width() as usize, rgba.height() as usize];
+            self.upload_to(ctx, self.here(), node, name, bytes, size, rgba.as_raw());
+        }
+    }
+
+    /// Uploads `bytes` (a picture named `name`, `size` and `rgba` decoded) for the Load image node `node` of tab
+    /// `tab`, which shows it at once and names the file when the engine has stored it.
+    #[allow(clippy::too_many_arguments)]
+    fn upload_to(
+        &mut self,
+        ctx: &egui::Context,
+        tab: u64,
+        node: u32,
+        name: &str,
+        bytes: Vec<u8>,
+        size: [usize; 2],
+        rgba: &[u8],
+    ) {
+        if tab == self.here() {
+            self.picture(ctx, node, size, rgba);
+        }
+        self.upload_count += 1;
+        let key = format!("{name}#{}", self.upload_count);
+        match &mut self.conn {
+            Some(c) if self.connected => {
+                let sent = c.upload(&key, bytes, None);
+                self.uploads.insert(sent, (tab, node));
+                self.set_status(&format!("Uploading {name}…"), false);
+            }
+            _ => self.set_status("Not connected: the image cannot be uploaded.", true),
+        }
+        self.sync_json();
+    }
+
+    /// The engine's messages. A job's go to the tab that ran it, shown or not.
+    fn handle(&mut self, ctx: &egui::Context, now: f64) {
+        let Some(conn) = &mut self.conn else { return };
+        let incoming = conn.poll();
+        for inc in incoming {
+            let (job, ends) = match &inc {
+                Incoming::Msg(m, _) => (m.job(), m.ends_job()),
+                Incoming::Image { .. } | Incoming::Preview { .. } => (self.runs.current, false),
+                _ => (None, false),
+            };
+            let stop = match inc {
+                // (the assistant's model's job: the assistant's, not a tab's)
+                Incoming::Msg(m, re) if self.agent_owns(&m, re) => {
+                    self.agent_msg(now, m, re);
+                    false
+                }
+                Incoming::Msg(ServerMsg::Saved { name }, re) => {
+                    self.on_saved_routed(name, re);
+                    false
+                }
+                inc => match self.job_tab(job) {
+                    Some(tab) => self.lend(tab, |a| a.handle_one(ctx, now, inc)),
+                    None => self.handle_one(ctx, now, inc),
+                },
+            };
+            if let (true, Some(j)) = (ends, job) {
+                self.wfs.jobs.remove(&j);
+            }
+            if stop {
+                return;
+            }
+        }
+    }
+
+    /// One benchmark frame: pans the view in a circle and records the last frame's CPU time and interval.
+    fn bench_frame(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let Some(b) = &mut self.bench else { return };
+        const FRAMES: u32 = 180;
+        if b.frames > 0 {
+            if let Some(c) = frame.info().cpu_usage {
+                b.cpu.push(c * 1000.0);
+            }
+            b.dt.push(ctx.input(|i| i.unstable_dt) * 1000.0);
+        }
+        b.frames += 1;
+        let a = b.frames as f32 * 0.07;
+        self.tabs[self.cur].canvas.nudge(vec2(a.cos(), a.sin()) * 6.0);
+        ctx.request_repaint();
+        if b.frames > FRAMES {
+            let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
+            let max = |v: &[f32]| v.iter().cloned().fold(0.0, f32::max);
+            // the first frames include warm-up (fonts, buffers): the last 150
+            let tail = |v: &[f32]| v[v.len().saturating_sub(150)..].to_vec();
+            let (cpu, dt) = (tail(&b.cpu), tail(&b.dt));
+            self.bench_result = format!(
+                "{} nodes, {} wires: CPU {:.2} ms a frame (max {:.2}), {:.1} frames a second, on {}",
+                self.tab().graph.nodes.len(),
+                self.tab().graph.wires.len(),
+                mean(&cpu),
+                max(&cpu),
+                1000.0 / mean(&dt).max(0.001),
+                self.shell.renderer
+            );
+            self.bench = None;
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.test.bench {
+                println!("benchmark: {}", self.bench_result);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            #[cfg(target_arch = "wasm32")]
+            if self.test.bench {
+                web_sys::console::log_1(&format!("benchmark: {}", self.bench_result).into());
+            }
+        }
+    }
+
+    /// The test switches' screenshot and close, a few frames after the job ended.
+    fn test_frame(&mut self, ctx: &egui::Context) {
+        if self.test.settings {
+            self.test.settings = false;
+            self.shell.open = true;
+        }
+        // a screenshot without a run: once the catalog is in and the graph fitted
+        let runs = std::env::var_os("PIXELAGO_AUTORUN").is_some();
+        if self.test.screenshot.is_some()
+            && !runs
+            && self.test.shot_at_step.is_none()
+            && !self.cat.is_empty()
+            && self.tab().canvas.settled()
+            && self.test.shoot_in.is_none()
+            && !self.test.shot_planned
+        {
+            self.test.shot_planned = true;
+            self.test.shoot_in = Some(10);
+        }
+        let Some(n) = self.test.shoot_in else { return };
+        ctx.request_repaint();
+        if n > 0 {
+            self.test.shoot_in = Some(n - 1);
+            if n == 1 {
+                if self.test.screenshot.is_some() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            return;
+        }
+        let shot = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(img) = shot {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(p) = &self.test.screenshot {
+                let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                if let Some(buf) = image::RgbaImage::from_raw(img.size[0] as u32, img.size[1] as u32, rgba) {
+                    let _ = buf.save_with_format(p, image::ImageFormat::Png);
+                }
+            }
+            let _ = img;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// The canvas and what floats on it: the run bar, the monitor, the console, a failure, the selection's toolbar,
+    /// find, the stats, and the notes along its edges.
+    fn canvas_panel(&mut self, root: &mut egui::Ui, now: f64, can_run: bool) {
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(root, |ui| {
+            self.shared.fullscreen = self.full.on;
+            let t = &mut self.tabs[self.cur];
+            if t.canvas.show(ui, &mut t.graph, &self.cat, &mut self.shared) {
+                self.sync_json();
+            }
+            // the minimap's button under it: one setting for every tab, kept
+            if std::mem::take(&mut self.tab_mut().canvas.toggle_minimap) {
+                self.shell.settings.minimap = !self.shell.settings.minimap;
+                self.apply_settings(ui.ctx());
+                self.store_settings();
+            }
+            // the full screen button beside it
+            if std::mem::take(&mut self.tab_mut().canvas.toggle_fullscreen) {
+                self.toggle_fullscreen(ui.ctx());
+            }
+            // a template dropped where it goes
+            if let Some((at, pl)) = self.tab_mut().canvas.placed.take() {
+                self.place_template(at, pl);
+            }
+            if let Some(name) = self.tab_mut().canvas.unplaced.take() {
+                self.set_status(&format!("Did not add the template {name}."), false);
+            }
+            // a field's socket double-clicked: a value node for it
+            if let Some((id, name)) = self.tab_mut().canvas.make_value.take()
+                && let Some(v) = self.tab_mut().graph.make_value(id, &name, crate::editor::NODE_W)
+            {
+                crate::editor::values::ensure(&mut self.cat, &self.tabs[self.cur].graph, &mut self.shared.port_names);
+                self.tab_mut().canvas.selected = [v].into_iter().collect();
+                self.sync_json();
+            }
+            let run_bar = self.run_bar(ui, now, can_run);
+            let mut below = run_bar.bottom();
+            if self.shell.settings.monitor {
+                below = below.max(self.monitor_bar(ui, run_bar).bottom());
+            }
+            let canvas = ui.max_rect();
+            self.console_ui(ui.ctx(), canvas);
+            self.failure_card(ui.ctx(), canvas, below);
+            self.selection_toolbar(ui);
+            self.find_ui(ui);
+            if self.shell.settings.stats {
+                self.stats_box(ui);
+            }
+            if let (Some(z), true) = (
+                self.test.zoom,
+                self.tab().canvas.settled() && !self.tab().graph.nodes.is_empty(),
+            ) {
+                self.test.zoom = None;
+                let at = self.tab().canvas.last_rect().center();
+                self.tab_mut().canvas.zoom_to(z, at);
+            }
+            self.canvas_notes(ui);
+        });
+    }
+
+    /// Along the canvas's edges: where a dragged file can go (the Load image node under it outlined), and the
+    /// problems of the graph as a whole.
+    fn canvas_notes(&self, ui: &mut egui::Ui) {
+        if let Some(p) = self.drops.over(ui.ctx()) {
+            let (t, g) = (&self.tab().canvas, &self.tab().graph);
+            if let Some(r) = t
+                .node_at(p, g, &self.cat)
+                .filter(|id| g.node(*id).is_some_and(|n| n.kind == "LoadImage"))
+                .and_then(|id| t.node_screen_rect(id, g, &self.cat))
+            {
+                ui.painter().rect_stroke(
+                    r.expand(4.0),
+                    8.0,
+                    egui::Stroke::new(2.5, theme::accent()),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+        if ui.input(|i| !i.raw.hovered_files.is_empty()) {
+            let r = ui.max_rect();
+            ui.painter().rect_stroke(
+                r.shrink(6.0),
+                8.0,
+                egui::Stroke::new(2.0, theme::accent()),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                r.center_top() + vec2(0.0, 28.0),
+                egui::Align2::CENTER_CENTER,
+                "Drop a picture on a Load image node, anywhere for a new one, or a .json graph",
+                theme::semibold(14.0),
+                theme::text(),
+            );
+        }
+        if !self.tab().canvas.graph_problems.is_empty() {
+            let r = ui.max_rect();
+            // (right of the stats box, when it shows)
+            let x = if self.shell.settings.stats {
+                12.0 + stats::STATS_W + 14.0
+            } else {
+                12.0
+            };
+            ui.painter().text(
+                r.left_bottom() + vec2(x, -14.0),
+                egui::Align2::LEFT_BOTTOM,
+                self.tab().canvas.graph_problems.join("\n"),
+                egui::FontId::proportional(14.0),
+                theme::err_text(),
+            );
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.release_after_move(ctx, raw_input);
+    }
+
+    /// Stops an engine this app started (one it only connected to keeps running).
+    fn on_exit(&mut self) {
+        self.write_session(None, f64::MAX, true);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(e) = crate::settings::save_window(&self.shell.window) {
+            eprintln!("pixelago: the window's state was not stored: {e}");
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.stop_engine();
+            // (Windows: an update waiting for the quit is put in place now; a restart has already started this)
+            if crate::installer::DEFERRED
+                && let Err(e) = crate::installer::apply_after_exit(false)
+            {
+                eprintln!("pixelago: the update was not put in place: {e}");
+            }
+        }
+    }
+
+    fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = &root.ctx().clone();
+        let now = ctx.input(|i| i.time);
+        self.stats.frame(now, frame.info().cpu_usage);
+        self.handle(ctx, now);
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.test.gpu_fail) {
+            self.test_gpu_fail(ctx);
+        }
+        // (errors from the graphics card since the last frame: pictures freed, and made again)
+        self.gpu_frame(ctx, now);
+        // (gallery and history thumbnails out of view for longest go past a limit: see gallery::KEEP)
+        self.trim_thumbs();
+        // a field's wired twin wired or not (`values::twin`), the generic nodes' families, then the editor's own types
+        // (value nodes, fields as sockets) the graph needs
+        crate::editor::values::sync_twins(&mut self.tabs[self.cur].graph, &self.cat);
+        self.resolve_nodes();
+        crate::editor::values::ensure(&mut self.cat, &self.tabs[self.cur].graph, &mut self.shared.port_names);
+        self.dropped(ctx);
+        #[cfg(target_arch = "wasm32")]
+        self.browser_files(ctx);
+        if self.mask_editor.is_none() {
+            self.shortcuts(ctx);
+        }
+        self.track_history(ctx, now);
+        self.vars_frame(ctx, now);
+        self.live_frame(ctx, now);
+        self.run_mode_frame(ctx, now);
+        self.models_frame(ctx, now);
+        self.input_pictures();
+        self.ask_files(false);
+        self.file_windows(ctx);
+        self.file_manager_windows(ctx);
+        self.transfers_frame(ctx, now);
+        self.fetch_window(ctx);
+        self.menu_windows(ctx);
+        self.test_frame(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.agent_eval_frame(ctx, now);
+        self.bench_frame(ctx, frame);
+        self.shell_frame(ctx, now, frame);
+        self.console_frame(now);
+        self.window_edges(ctx);
+        self.tab_keys(ctx);
+        self.write_session(Some(ctx), now, false);
+
+        // Ctrl+Enter runs
+        let can_run = self.connected && !self.tab().graph.nodes.is_empty();
+        if can_run && ctx.input_mut(|i| crate::keys::pressed(i, crate::keys::Action::Run)) {
+            self.run(now);
+        }
+
+        self.fullscreen_frame(ctx);
+        // (full screen: as the preference says, the canvas alone, the canvas and the sidebars' rails, or the whole app)
+        let full = self.full.on;
+        let shows = self.shell.settings.full_shows.as_str();
+        let bars = !full || shows == "app";
+        let sides = !full || shows != "canvas";
+        if bars {
+            self.top_bar(root, ctx, now);
+            self.workflow_strip(root);
+            self.status_bar(root);
+        }
+        if sides {
+            self.left_sidebar(root);
+        }
+        if sides {
+            // the right sidebar's tabs on a rail at the right edge; clicking the shown one folds the right sidebar away
+            self.right_rail(root);
+            self.right_sidebar(root, ctx);
+        }
+        if sides {
+            self.reset_panels = false;
+        }
+        self.canvas_panel(root, now, can_run);
+        // (a file dragged from a browser and let go over the canvas)
+        self.files_dropped_on_canvas(ctx);
+    }
+}
+
+/// An RGBA picture (`size`: width, height; alpha not premultiplied, as a PNG has it) as a texture's image. A GPU's textures have a longest side
+/// (`max_texture_side`, 8192 on the GPUs the app asks for), and a larger one closes the app: a picture past it on
+/// either side is shown from a smaller copy (the picture itself, its file and the size it is said to have are as they
+/// were).
+fn texture_image(ctx: &egui::Context, size: [usize; 2], rgba: &[u8]) -> egui::ColorImage {
+    let (size, rgba) = fit_texture(size, rgba, ctx.input(|i| i.max_texture_side));
+    egui::ColorImage::from_rgba_unmultiplied(size, &rgba)
+}
+
+/// `rgba` as it is when neither side is past `max`; else shrunk by the least whole factor that brings both within it,
+/// each pixel the mean of the pixels it stands for.
+fn fit_texture(size: [usize; 2], rgba: &[u8], max: usize) -> ([usize; 2], std::borrow::Cow<'_, [u8]>) {
+    let [w, h] = size;
+    let k = w.max(h).div_ceil(max.max(1));
+    if k <= 1 || rgba.len() != w * h * 4 {
+        return (size, rgba.into());
+    }
+    let (nw, nh) = ((w / k).max(1), (h / k).max(1));
+    let mut out = Vec::with_capacity(nw * nh * 4);
+    for y in 0..nh {
+        for x in 0..nw {
+            let (mut sum, mut n) = ([0u32; 4], 0u32);
+            for yy in y * k..((y + 1) * k).min(h) {
+                for xx in x * k..((x + 1) * k).min(w) {
+                    let p = &rgba[(yy * w + xx) * 4..][..4];
+                    for c in 0..4 {
+                        sum[c] += p[c] as u32;
+                    }
+                    n += 1;
+                }
+            }
+            out.extend(sum.map(|s| ((s + n / 2) / n.max(1)) as u8));
+        }
+    }
+    ([nw, nh], out.into())
+}
+
+/// A sidebar's tab, laid out at exactly the panel's width: the panel keeps the width it is dragged to. (A tab whose rows
+/// are narrower would pull it back to its minimum; one whose rows are wider would push it out, a little more each
+/// frame, and past its minimum leave a strip the panel does not fill. What is wider is cut off at the panel's edge.)
+fn panel_body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let rect = ui.available_rect_before_wrap();
+    let mut body = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    body.set_clip_rect(ui.clip_rect().intersect(rect));
+    body.set_min_width(rect.width());
+    add(&mut body);
+    let height = body.min_rect().height();
+    ui.allocate_rect(
+        egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), height)),
+        egui::Sense::hover(),
+    );
+}
