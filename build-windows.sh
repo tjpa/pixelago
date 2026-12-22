@@ -12,7 +12,7 @@
 # - MinGW-w64's licence, for the package (tools/licences gathers them all): /usr/share/doc/mingw-w64-common/copyright,
 #   or the file MINGW_LICENCE names;
 # - for the browser build (so a browser can use the engine too): dist/ when it is newer than every source it is made
-#   from (as build-native.sh has just made it), else made anew here, which needs the wasm32-unknown-unknown target
+#   from (as build-linux.sh has just made it), else made anew here, which needs the wasm32-unknown-unknown target
 #   and wasm-bindgen; without them the package leaves the browser version out rather than ship an older one.
 #
 # The zip's layout is the one src/bundle.rs looks for on Windows: Pixelago\pixelago.exe, Pixelago\engine\

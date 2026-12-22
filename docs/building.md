@@ -37,7 +37,7 @@ The packages hold the app, the engine, the browser version and the licences of e
 For Linux (an AppImage and a tar.gz), you also need [appimagetool](https://github.com/AppImage/appimagetool):
 
 ```sh
-APPIMAGETOOL=<appimagetool-x86_64.AppImage> ./build-native.sh
+APPIMAGETOOL=<appimagetool-x86_64.AppImage> ./build-linux.sh
 ```
 
 For Windows, built on Linux with MinGW-w64 (`gcc-mingw-w64-x86-64` on Debian and Ubuntu) and `zip`:
