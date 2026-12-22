@@ -6,7 +6,7 @@
 # besides cargo:
 # - the Rust target: rustup target add x86_64-pc-windows-gnu;
 # - MinGW-w64's C compiler for it (x86_64-w64-mingw32-gcc: Debian/Ubuntu package gcc-mingw-w64-x86-64), for the
-#   engine's zlib and Oniguruma;
+#   engine's zlib and Oniguruma, and its windres (it comes with the compiler), for the program's icon;
 # - the engine's repository beside this one (../pixelago-engine);
 # - zip;
 # - MinGW-w64's licence, for the package (tools/licences gathers them all): /usr/share/doc/mingw-w64-common/copyright,
@@ -23,6 +23,9 @@ cd "$(dirname "$0")"
 ENGINE=${ENGINE:-../pixelago-engine}
 TARGET=${TARGET:-x86_64-pc-windows-gnu}
 command -v zip >/dev/null || { echo "missing: zip" >&2; exit 1; }
+WINDRES=${WINDRES:-$(command -v x86_64-w64-mingw32-windres || command -v windres || true)}
+[ -n "$WINDRES" ] || { echo "missing: MinGW-w64's windres (the program's icon)" >&2; exit 1; }
+export WINDRES
 
 . tools/neutral-paths.sh
 cargo build --release --target "$TARGET"
@@ -40,7 +43,6 @@ STRIP=${STRIP:-x86_64-w64-mingw32-strip}
 if command -v "$STRIP" >/dev/null; then
   "$STRIP" "$APP/pixelago.exe" "$APP/engine/pixelago-server.exe"
 fi
-cp assets/icons/pixelago.png "$APP/pixelago.png"
 # the browser build: dist/ only if nothing it is made from changed since it was made
 web_fresh() {
   [ -f dist/index.html ] && [ -f dist/pixelago-frontend_bg.wasm ] || return 1
