@@ -66,7 +66,7 @@ PIXELAGO_OPEN=<workflow.json> PIXELAGO_AUTORUN=1 PIXELAGO_SCREENSHOT=<shot.png> 
 
 | Variable | What it does |
 | --- | --- |
-| `PIXELAGO_OPEN` | opens a workflow, or a image Pixelago saved |
+| `PIXELAGO_OPEN` | opens a workflow, or an image Pixelago saved |
 | `PIXELAGO_AUTORUN=1` | runs it once connected |
 | `PIXELAGO_SAVE` | saves the image to this file, then closes |
 | `PIXELAGO_SCREENSHOT` | saves a screenshot to this file, then closes |

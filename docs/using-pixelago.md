@@ -1,6 +1,6 @@
 # Using Pixelago
 
-New here? Start with [your first picture](../README.md#make-your-first-picture), then come back for the details.
+New here? Start with [your first image](../README.md#make-your-first-image), then come back for the details.
 
 ## The window
 
@@ -10,8 +10,7 @@ New here? Start with [your first picture](../README.md#make-your-first-picture),
   workflow as JSON.
   Both panels start closed: click an icon at either edge to open one, and again to close it.
 - **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
-  one. **Console** shows the engine's messages; drag over them
-  to select a part, then right-click to copy it.
+  one. **Console** shows the engine's messages; drag over them to select a part, then right-click to copy it.
 - **The button at the top right** shows whether the engine is connected. If the connection drops, Pixelago reconnects
   by itself; click the button to connect at once or to stop trying.
 
@@ -28,7 +27,7 @@ New here? Start with [your first picture](../README.md#make-your-first-picture),
 | Disconnect | Drag the wire out of its input |
 | Select several | Drag a box around them (Shift adds to the selection) |
 | Rename a node | Double-click its header |
-| Resize a node | Drag its bottom-right corner; double-click the corner to undo it |
+| Resize a node | Drag any corner; double-click the corner to undo it |
 | Bend a wire | Double-click it to add a dot, then drag the dot |
 
 Useful keys (change them in **Preferences > Keymap**):
@@ -109,4 +108,4 @@ download's signature before installing it. You can go back to the previous versi
 
 **Help > Report a problem…** opens a report for you to read first. It has your versions, graphics card and memory, the
 kinds of node in the workflow, and the end of the engine's log. It leaves out pictures and prompts, and hides your
-home folder and model file names. Nothing is sent until you press Send.
+home folder and model file names. Nothing is sent until you press **Send Report**.

@@ -16,7 +16,7 @@ Pixelago is new and still changing. Expect rough edges and please
 
 - **Mistakes show before you run.** A missing wire or a value out of range is marked on its node as you edit.
 - **Work isn't repeated.** Change one setting and only the nodes it affects run again.
-- **Images remember how they were made.** Drop a image you saved onto the canvas to get its workflow back.
+- **Images remember how they were made.** Drop an image you saved onto the canvas to get its workflow back.
 - **Smaller cards work too.** A model that doesn't fit in GPU memory is streamed through it in pieces. That is slower,
   but the image gets made.
 - **Stays on your computer.** Models run locally and nothing about your images or prompts is sent anywhere.
