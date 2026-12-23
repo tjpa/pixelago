@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use egui::{Color32, Rect, RichText, Sense, Stroke, pos2, vec2};
 
 use super::App;
+use super::console_text::{Place, Selection, slice};
 use crate::theme;
 
 /// Lines kept (the oldest go first).
@@ -31,6 +32,11 @@ pub struct Line {
 pub struct Console {
     pub open: bool,
     pub(super) lines: VecDeque<Line>,
+    /// lines gone from the front, so a line keeps its number (this and its place in `lines`) as old ones go
+    pub(super) gone: u64,
+    /// the text selected in it, and whether the console was pressed last (Ctrl+C and Ctrl+A are then its own)
+    pub(super) selected: Option<Selection>,
+    pub(super) active: bool,
     /// errors said while it was closed (the button shows them)
     pub unseen: usize,
     /// how far the engine's log has been read, and when to look again
@@ -101,6 +107,9 @@ impl Default for Console {
         Console {
             open: false,
             lines: VecDeque::new(),
+            gone: 0,
+            selected: None,
+            active: false,
             unseen: 0,
             #[cfg(not(target_arch = "wasm32"))]
             read: 0,
@@ -137,6 +146,7 @@ impl Console {
         }
         while self.lines.len() > KEEP {
             self.lines.pop_front();
+            self.gone += 1;
         }
     }
 
@@ -156,6 +166,11 @@ impl Console {
     pub fn drop_last(&mut self) {
         if self.lines.back().is_some_and(|l| l.from == From::App && l.error) {
             self.lines.pop_back();
+            // (the next line takes its number)
+            let next = self.gone + self.lines.len() as u64;
+            if self.selected.is_some_and(|s| s.range().1.line >= next) {
+                self.selected = None;
+            }
             self.unseen = self.unseen.saturating_sub(1);
         }
     }
@@ -232,13 +247,47 @@ impl Console {
         }
     }
 
-    fn text(&self) -> String {
+    /// The lines shown, with their numbers.
+    pub(super) fn shown(&self) -> impl DoubleEndedIterator<Item = (u64, &Line)> {
         self.lines
             .iter()
-            .filter(|l| !self.errors_only || l.error)
-            .map(|l| l.text.as_str())
+            .enumerate()
+            .map(|(i, l)| (self.gone + i as u64, l))
+            .filter(|(_, l)| !self.errors_only || l.error)
+    }
+
+    fn text(&self) -> String {
+        self.shown()
+            .map(|(_, l)| l.text.as_str())
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// The selected text, of the lines shown (None: nothing is selected).
+    pub(super) fn selected_text(&self) -> Option<String> {
+        let sel = self.selected?;
+        let parts: Vec<&str> = self
+            .shown()
+            .filter_map(|(n, l)| sel.part(n, &l.text).map(|(r, _)| slice(&l.text, r)))
+            .collect();
+        let text = parts.join("\n");
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// Selects every line shown.
+    pub(super) fn select_all(&mut self) {
+        let first = self.shown().next().map(|(n, _)| Place { line: n, col: 0 });
+        let last = self.shown().next_back().map(|(n, l)| Place {
+            line: n,
+            col: l.text.chars().count(),
+        });
+        self.selected = first.zip(last).map(|(anchor, head)| Selection { anchor, head });
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.gone += self.lines.len() as u64;
+        self.lines.clear();
+        self.selected = None;
     }
 }
 
@@ -271,6 +320,7 @@ impl App {
     /// Opens the console, or closes it (the Console button, View → Console, its key).
     pub(super) fn toggle_console(&mut self) {
         self.console.open = !self.console.open;
+        self.console.active = false;
         self.console.unseen = 0;
     }
 
@@ -351,15 +401,20 @@ impl App {
                                         .open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
                                 }
                             }
+                            let selected = self.console.selected_text();
                             if ui
                                 .add(theme::ghost("Copy"))
-                                .on_hover_text("Copy what is shown")
+                                .on_hover_text(if selected.is_some() {
+                                    "Copy the selected text"
+                                } else {
+                                    "Copy every line shown"
+                                })
                                 .clicked()
                             {
-                                ui.ctx().copy_text(self.console.text());
+                                ui.ctx().copy_text(selected.unwrap_or_else(|| self.console.text()));
                             }
                             if ui.add(theme::ghost("Clear")).clicked() {
-                                self.console.lines.clear();
+                                self.console.clear();
                             }
                             ui.checkbox(
                                 &mut self.console.errors_only,
@@ -375,15 +430,7 @@ impl App {
                 ui.painter()
                     .hline(rect.x_range(), head.bottom() + 1.5, Stroke::new(1.0, theme::hair()));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-                    let font = theme::mono(12.0);
-                    let row = ui.fonts_mut(|f| f.row_height(&font)) + 2.0;
-                    let shown: Vec<&Line> = self
-                        .console
-                        .lines
-                        .iter()
-                        .filter(|l| !self.console.errors_only || l.error)
-                        .collect();
-                    if shown.is_empty() {
+                    if self.console.shown().next().is_none() {
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(if self.console.errors_only {
@@ -395,29 +442,12 @@ impl App {
                         );
                         return;
                     }
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    egui::ScrollArea::both()
-                        .auto_shrink(false)
-                        .stick_to_bottom(true)
-                        .show_rows(ui, row - 2.0, shown.len(), |ui, range| {
-                            for l in &shown[range] {
-                                let color = if l.error {
-                                    theme::err_text()
-                                } else if l.from == From::App {
-                                    theme::accent_text()
-                                } else {
-                                    theme::text_body()
-                                };
-                                ui.add(
-                                    egui::Label::new(RichText::new(&l.text).font(font.clone()).color(color))
-                                        .wrap_mode(egui::TextWrapMode::Extend),
-                                );
-                            }
-                        });
+                    self.console.lines_ui(ui);
                 });
             });
         if close {
             self.console.open = false;
+            self.console.active = false;
         }
     }
 
@@ -608,5 +638,40 @@ mod tests {
         // (by its code, not its words: a message that only mentions memory is said as it is)
         let f = Failure::of("x".into(), "out of memory? no", Some("node"));
         assert_eq!(f.reason, "Out of memory? no.");
+    }
+
+    #[test]
+    fn a_selection_copies_its_part_and_stays_with_its_lines() {
+        let mut c = Console::default();
+        c.push(From::Engine, "first line", false);
+        c.push(From::Engine, "é broke", true);
+        c.push(From::Engine, "third line", false);
+        let at = |line, col| Place { line, col };
+        // (dragged upwards: the same text)
+        c.selected = Some(Selection {
+            anchor: at(2, 5),
+            head: at(0, 6),
+        });
+        assert_eq!(c.selected_text().unwrap(), "line\né broke\nthird");
+        c.errors_only = true;
+        assert_eq!(c.selected_text().unwrap(), "é broke", "a hidden line is not copied");
+        c.errors_only = false;
+        c.selected = Some(Selection {
+            anchor: at(1, 0),
+            head: at(1, 1),
+        });
+        // more lines than are kept: the old go, and the selection with its own
+        for i in 0..KEEP - 2 {
+            c.push(From::Engine, &format!("line {i}"), false);
+        }
+        assert_eq!(c.gone, 1);
+        assert_eq!(c.selected_text().unwrap(), "é");
+        c.push(From::Engine, "one more", false);
+        assert_eq!(c.selected_text(), None);
+        c.select_all();
+        assert_eq!(c.selected_text().unwrap(), c.text());
+        c.clear();
+        c.push(From::Engine, "after", false);
+        assert_eq!(c.selected_text(), None);
     }
 }

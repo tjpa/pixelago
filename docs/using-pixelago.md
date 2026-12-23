@@ -10,7 +10,8 @@ New here? Start with [your first picture](../README.md#make-your-first-picture),
   workflow as JSON.
   Both panels start closed: click an icon at either edge to open one, and again to close it.
 - **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
-  one. **Console** shows the engine's messages.
+  one. **Console** shows the engine's messages; drag over them
+  to select a part, then right-click to copy it.
 - **The button at the top right** shows whether the engine is connected. If the connection drops, Pixelago reconnects
   by itself; click the button to connect at once or to stop trying.
 

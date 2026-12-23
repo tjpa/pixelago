@@ -452,6 +452,12 @@ impl App {
         let events = ctx.input(|i| i.events.clone());
         for e in events {
             match e {
+                // (the console's text, when the console was pressed last)
+                egui::Event::Copy if self.console.active => {
+                    if let Some(text) = self.console.selected_text() {
+                        ctx.copy_text(text);
+                    }
+                }
                 egui::Event::Copy | egui::Event::Cut => {
                     let ids = self.selection();
                     if ids.is_empty() {
@@ -486,6 +492,9 @@ impl App {
         }
         if ctx.input_mut(|i| pressed(i, Action::Open)) && self.connected {
             self.show_open_window();
+        }
+        if self.console.active && ctx.input_mut(|i| pressed(i, Action::SelectAll)) {
+            self.console.select_all();
         }
         // (the file browser's own, while it has the keyboard)
         if self.files.focused.is_some() {

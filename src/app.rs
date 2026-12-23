@@ -7,6 +7,7 @@
 mod agent;
 mod bars;
 mod console;
+mod console_text;
 mod doc;
 mod fetches;
 mod files;
