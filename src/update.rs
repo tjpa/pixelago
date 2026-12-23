@@ -1,9 +1,8 @@
 //! Checking for a newer Pixelago (native). The release script publishes `latest.json` (the newest version, its notes,
 //! and for each kind of package its address, size and SHA-256) with `latest.json.sig`, an Ed25519 signature of it in
 //! hex made with the release key. The app trusts a manifest only if the signature checks with the public key below,
-//! so where the files are hosted does not matter: during development pixelago.com, later GitHub releases (the address
-//! is per version; the last development manifest can point at the first GitHub release). The check runs on its own
-//! thread, at most once a day; it only tells: nothing is downloaded unless the person asks.
+//! so where the files are hosted does not matter: the manifest is on pixelago.com, the packages are GitHub releases.
+//! The check runs on its own thread, at most once a day; it only tells: nothing is downloaded unless the person asks.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
