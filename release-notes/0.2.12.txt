@@ -1,0 +1,26 @@
+An easier first start, clearer messages when something is wrong, and new ways to look at and compare your images.
+
+Getting started
+- Pixelago suggests a models folder and makes it for you, then opens the Templates window.
+- Templates are sorted by what they do (Create, Edit, Upscale) and say how much there is to download. The search takes words in any order.
+- Opening a workflow offers to download the models it is missing, before you press Run.
+- The sidebars start closed and the monitor bar starts off, for more room.
+
+Images
+- An image viewer: double-click an image to see it over the whole window. Zoom, drag, and step through your recent images.
+- View and Download buttons show when you point at an image on a node.
+- Compare images, a new node: two images in one place, with a line to slide between them.
+- Load image has a Choose Image… button on the node, in the browser too.
+- Load image, Save image and Compare images show each image's size in pixels.
+
+When something goes wrong
+- Problems name the node and the input as you see them, and say how to fix them.
+- A lost connection to the engine comes back by itself, and an engine that stops responding is noticed.
+- Report a problem says plainly what is sent and what is left out.
+- Console text can be selected and copied.
+
+Also
+- Preferences keeps its size and place, and Scale is now called UI scale.
+- On Windows, pixelago.exe has its own icon.
+
+If your engine runs on another computer, update it together with the app.
