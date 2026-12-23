@@ -158,10 +158,12 @@ impl App {
     fn free_pictures(&mut self, restore: bool) -> bool {
         self.gallery.free_textures();
         self.tpl.free_textures();
+        self.viewer = None;
         for tab in &mut self.tabs {
             tab.textures.clear();
             tab.canvas.pictures.clear();
             tab.node_pic.clear();
+            tab.node_pic_tex.clear();
             if restore && tab.image_png.is_some() {
                 if let Some((tex, ..)) = &mut tab.image {
                     tex.set(blank(), TextureOptions::LINEAR);
@@ -227,7 +229,7 @@ impl App {
         );
         let tab = self.tab_mut();
         tab.image = Some((tex, [side, 1], "pixelago.png".into()));
-        tab.image_png = Some(("pixelago.png".into(), crate::ICON.to_vec()));
+        tab.image_png = Some(("pixelago.png".into(), crate::ICON.to_vec().into()));
         self.right_tab = super::Tab::Image;
     }
 }
@@ -268,7 +270,7 @@ mod tests {
         let node = ctx.load_texture("node", blank(), TextureOptions::LINEAR);
         let tab = app.tab_mut();
         tab.image = Some((tex, [4, 4], "output/a.png".into()));
-        tab.image_png = Some(("a.png".into(), crate::ICON.to_vec()));
+        tab.image_png = Some(("a.png".into(), crate::ICON.to_vec().into()));
         tab.textures.insert(7, node);
 
         app.gpu.errors.push(true, describe(&oom()));

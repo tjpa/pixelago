@@ -60,6 +60,10 @@ To get a different picture each time, set the seed to change after each run.
 
 ## Pictures and workflows
 
+- **See an image at full size:** double-click it on its node, or point at it and press the arrows icon. Scroll to zoom,
+  drag to move, and press **Esc** to close. The left and right arrow keys go through your recent images.
+- **Save an image:** point at it on its node and press the download icon. It goes to your Downloads folder, unless you
+  choose another in Preferences.
 - **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image
   tab. This works for pictures Pixelago saved.
 - **Use an image as input:** drop it on a **Load image** node, press **Choose Image…** on an empty one, or press

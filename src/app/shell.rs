@@ -463,7 +463,7 @@ impl App {
             .add_filter(crate::picture::kind_name(&png), &[crate::picture::ext(&png)])
             .save_file()
         {
-            match std::fs::write(&path, png) {
+            match std::fs::write(&path, png.as_slice()) {
                 Ok(()) => self.set_status(&format!("Saved {}", path.display()), false),
                 Err(e) => self.set_status(&format!("Cannot save {}: {e}", path.display()), true),
             }

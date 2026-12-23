@@ -255,6 +255,8 @@ enum Act {
     CopyIn(Vec<String>, String),
     /// A picture shown in the Image tab.
     Show(String),
+    /// A picture opened in the image viewer.
+    View(String),
     /// Files chosen on this machine, uploaded into a folder (of the input or models folder).
     Upload(String),
     /// Files (a folder: its files) got from the engine onto this machine (protocol 17).
@@ -1989,6 +1991,12 @@ impl App {
                 }
                 INPUT | OUTPUT => {
                     if let [p] = pics.as_slice()
+                        && ui.button("View").clicked()
+                    {
+                        acts.push(Act::View(p.clone()));
+                        ui.close();
+                    }
+                    if let [p] = pics.as_slice()
                         && ui.button("Show in the Image tab").clicked()
                     {
                         acts.push(Act::Show(p.clone()));
@@ -2262,6 +2270,7 @@ impl App {
                 self.copy_in(paths, String::new(), |tab| CopyFor::Canvas { tab, on: None, spot });
             }
             Act::CopyIn(paths, to) => self.copy_in(paths, to, |_| CopyFor::Inputs),
+            Act::View(path) => self.view_file(root, &path),
             Act::Show(path) => match pixelago_protocol::file_kind(&path) {
                 Some("image") => self.open_image(root, &path),
                 Some(k) => self.set_status(&format!("Pixelago does not show {k} yet."), false),

@@ -28,10 +28,14 @@ pub struct TabState {
     pub textures: HashMap<u32, TextureHandle>,
     /// the file each node's picture shows (the gallery's)
     pub node_pic: HashMap<u32, String>,
+    /// those pictures' textures, kept while the nodes show them (the gallery starts afresh with each connection)
+    pub node_pic_tex: HashMap<u32, TextureHandle>,
+    /// the image each node's last run saved: where the engine put it, and the file itself (to view and to save)
+    pub node_files: HashMap<u32, (String, std::sync::Arc<Vec<u8>>)>,
     /// the last image a job of this tab made, its size and its name
     pub image: Option<(TextureHandle, [usize; 2], String)>,
     /// the shown image's file name and PNG (for "Use as input")
-    pub image_png: Option<(String, Vec<u8>)>,
+    pub image_png: Option<(String, std::sync::Arc<Vec<u8>>)>,
     /// the image's texture was freed (the graphics card failed: `gpu`), to be made again from `image_png`
     pub image_freed: bool,
     /// the job's nodes as they finish: title, and seconds (None: from the cache)
@@ -62,6 +66,8 @@ impl TabState {
             doc: Default::default(),
             textures: HashMap::new(),
             node_pic: HashMap::new(),
+            node_pic_tex: HashMap::new(),
+            node_files: HashMap::new(),
             image: None,
             image_png: None,
             image_freed: false,

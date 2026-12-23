@@ -12,6 +12,7 @@ use crate::theme;
 /// What the Image tab's buttons asked for, done once the image is drawn.
 #[derive(Default)]
 struct ImageAsks {
+    view: bool,
     use_it: bool,
     open_graph: Option<serde_json::Value>,
     /// the graph the image carries, to take its seeds from
@@ -231,13 +232,12 @@ impl App {
         }
         // (a picture from Inputs or Outputs: the file as the engine keeps it, not the PNG shown)
         let shown = self.tab().image.as_ref().map(|(_, _, p)| p.clone());
-        if asks.save_it && shown.is_some_and(|p| self.download_original(&p)) {
-        } else if asks.save_it
-            && let Some((name, png)) = &self.tab().image_png
-        {
-            match crate::save::save_png(name, png, &self.shell.settings.save_dir) {
-                Ok(at) => self.set_status(&format!("Saved: {at}"), false),
-                Err(e) => self.set_status(&format!("Cannot save the image: {e}"), true),
+        let png = self.tab().image_png.as_ref().map(|(_, png)| png.clone());
+        if let (Some(path), Some(png)) = (shown, png) {
+            if asks.view {
+                self.view_bytes(&path, png);
+            } else if asks.save_it {
+                self.save_picture(&path, &png);
             }
         }
         if let Some(v) = asks.use_seed {
@@ -281,12 +281,13 @@ impl App {
         let scale = (w / size[0] as f32).min(1.0);
         let (rect, shown) = ui.allocate_exact_size(
             vec2(size[0] as f32 * scale, size[1] as f32 * scale),
-            egui::Sense::hover(),
+            egui::Sense::click(),
         );
         // a checkerboard under it, where a picture with an alpha lets it through
         checkerboard(ui.painter(), rect);
         egui::Image::new(tex).corner_radius(6).paint_at(ui, rect);
-        shown.on_hover_text(path);
+        let shown = shown.on_hover_cursor(egui::CursorIcon::ZoomIn).on_hover_text(path);
+        asks.view = shown.clicked();
         ui.add_space(4.0);
         // the seeds that made it (read from the graph it carries, once per image)
         let seeds = self.image_seeds(ui.ctx(), path);
@@ -311,14 +312,15 @@ impl App {
         ui.add_space(6.0);
         // (wrapped: the buttons never widen the panel)
         ui.horizontal_wrapped(|ui| {
-            let (label, tip) = if cfg!(target_arch = "wasm32") {
-                ("Download", "Download the image")
-            } else {
-                (
-                    "Save copy",
-                    "Save a copy in the folder set in Preferences, Files (your Downloads folder unless set)",
-                )
-            };
+            if self.tab().image_png.is_some()
+                && ui
+                    .button("View")
+                    .on_hover_text("See the image at full size (or click it)")
+                    .clicked()
+            {
+                asks.view = true;
+            }
+            let (label, tip) = save_words();
             if self.tab().image_png.is_some() && ui.button(label).on_hover_text(tip).clicked() {
                 asks.save_it = true;
             }
@@ -423,8 +425,20 @@ impl App {
     }
 }
 
+/// The button that saves an image out of the app, and its tooltip.
+pub(super) fn save_words() -> (&'static str, &'static str) {
+    if cfg!(target_arch = "wasm32") {
+        ("Download", "Download the image")
+    } else {
+        (
+            "Save copy",
+            "Save a copy in the folder set in Preferences, Files (your Downloads folder unless set)",
+        )
+    }
+}
+
 /// Light and dark grey squares of 8 points over `rect`: what a transparent picture is seen against.
-fn checkerboard(p: &egui::Painter, rect: egui::Rect) {
+pub(super) fn checkerboard(p: &egui::Painter, rect: egui::Rect) {
     const CELL: f32 = 8.0;
     p.rect_filled(rect, 6.0, egui::Color32::from_gray(200));
     let dark = egui::Color32::from_gray(150);

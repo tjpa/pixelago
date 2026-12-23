@@ -358,6 +358,14 @@ pub struct Picture {
     pub size: Vec2,
 }
 
+/// What a node's picture offers under the pointer: to view it at full size (whether it can be now), and, for one a run
+/// saved, to save it out of the app.
+#[derive(Clone, Copy)]
+pub struct View {
+    pub view: bool,
+    pub download: bool,
+}
+
 /// What every workflow's canvas shares, kept once by the app and lent to the canvas shown: the engine's file lists
 /// and what it read from model files, the ports' names, and the canvas preferences.
 #[derive(Default)]
@@ -370,6 +378,9 @@ pub struct Shared {
     pub expand: Option<(u32, String)>,
     /// a Load image node to choose a picture for from this computer: the app opens the dialog
     pub choose: Option<u32>,
+    /// a node whose picture is to be viewed at full size, and one whose picture is to be saved out of the app
+    pub view: Option<u32>,
+    pub download: Option<u32>,
     /// each port's carrier name (what its outputs are called), for its colour
     pub port_names: HashMap<u32, String>,
     /// each model file's family as the engine read it from the file (protocol 9), or why it has none
@@ -554,6 +565,8 @@ pub struct Canvas {
     /// a running sampler's step and steps
     pub progress: HashMap<u32, (u32, u32)>,
     pub pictures: HashMap<u32, Picture>,
+    /// what those that are files offer (a sampler's preview is none)
+    pub views: HashMap<u32, View>,
     /// The text a node shows (Show text's, from the engine's Text message), under its rows as a picture would be.
     pub texts: HashMap<u32, String>,
     /// What the engine said about a node's run while it ran (a slow generation, and why): under it, in amber.
@@ -982,6 +995,7 @@ impl Default for Canvas {
             cached: Default::default(),
             progress: HashMap::new(),
             pictures: HashMap::new(),
+            views: HashMap::new(),
             texts: HashMap::new(),
             notices: HashMap::new(),
             problems: HashMap::new(),
@@ -2567,7 +2581,77 @@ impl Canvas {
         if self.lacks_picture(n, Some(t)) && self.pick_box(ui, rect, n.id, nr, lay, style, covered) {
             sh.choose = Some(n.id);
         }
+        self.picture_buttons(ui, rect, n, nr, lay, covered, sh);
         changed
+    }
+
+    /// Over a node's picture, with the pointer on it: View, and for one a run saved, Download, at its top right.
+    #[allow(clippy::too_many_arguments)]
+    fn picture_buttons(
+        &self,
+        ui: &egui::Ui,
+        rect: Rect,
+        n: &ENode,
+        nr: Rect,
+        lay: &NodeLayout,
+        covered: &dyn Fn(Rect) -> bool,
+        sh: &mut Shared,
+    ) {
+        const SIDE: f32 = 26.0;
+        let (Some(p), Some(v)) = (self.pictures.get(&n.id), self.views.get(&n.id)) else {
+            return;
+        };
+        let at = node::picture_rect(nr, lay, self.zoom, p.size);
+        let count = 1 + v.download as usize;
+        let all = Rect::from_min_size(
+            at.right_top() + vec2(-6.0 - SIDE * count as f32, 6.0),
+            vec2(SIDE * count as f32, SIDE),
+        );
+        if n.collapsed
+            || !matches!(self.drag, Drag::None)
+            || !at.contains_rect(all)
+            || !rect.contains_rect(all)
+            || !ui.rect_contains_pointer(at.intersect(rect))
+            || covered(all)
+        {
+            return;
+        }
+        let painter = ui.painter_at(rect);
+        painter.rect(
+            all,
+            6.0,
+            theme::panel().gamma_multiply(0.92),
+            Stroke::new(1.0, theme::hair_strong()),
+            StrokeKind::Outside,
+        );
+        let button = |k: usize, icon, tip: &str, on: bool| {
+            let r = Rect::from_min_size(all.min + vec2(k as f32 * SIDE, 0.0), Vec2::splat(SIDE));
+            let resp = ui.interact(r, egui::Id::new(("picture button", n.id, k)), Sense::click());
+            let lit = on && resp.hovered();
+            if lit {
+                painter.rect_filled(r.shrink(2.0), 4.0, theme::raised_hi());
+            }
+            let ink = match (on, lit) {
+                (false, _) => theme::faint(),
+                (true, true) => theme::text(),
+                _ => theme::text_body(),
+            };
+            crate::icons::paint(&painter, r.center(), icon, ink, 14.0);
+            let clicked = resp.clicked();
+            resp.on_hover_cursor(egui::CursorIcon::Default).on_hover_text(tip);
+            on && clicked
+        };
+        let tip = if v.view {
+            "View at full size (or double-click the image)"
+        } else {
+            "Not connected to an engine"
+        };
+        if button(0, crate::icons::Icon::Expand, tip, v.view) {
+            sh.view = Some(n.id);
+        }
+        if v.download && button(1, crate::icons::Icon::Fetch, "Download the image", true) {
+            sh.download = Some(n.id);
+        }
     }
 
     /// The button on a node that lacks its picture, in the box where the picture will be; answers whether it was

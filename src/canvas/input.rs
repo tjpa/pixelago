@@ -448,7 +448,7 @@ impl Canvas {
 
     /// A double-click at `p` (not in the minimap): a dot on a wire, the search box, a dot removed, a node back to its
     /// size, a group or node renamed, a value node for a field's socket; answers whether the graph changed.
-    pub(super) fn double_click(&mut self, rect: Rect, g: &mut EGraph, cat: &Catalog, sh: &Shared, p: Pos2) -> bool {
+    pub(super) fn double_click(&mut self, rect: Rect, g: &mut EGraph, cat: &Catalog, sh: &mut Shared, p: Pos2) -> bool {
         let mut changed = false;
         match self.hit(rect, g, cat, p) {
             Hit::Empty => match self.wire_at(rect, g, cat, p, sh) {
@@ -496,12 +496,21 @@ impl Canvas {
                     self.make_value = Some((id, name));
                 }
             }
-            // the header: its name, edited in place
+            // the header: its name, edited in place; its picture: the image viewer
             Hit::Node(id) => {
                 if let Some(n) = g.node(id) {
-                    let nr = self.node_rect(rect, n.pos, &self.lay(n, n.spec(cat)));
+                    let lay = self.lay(n, n.spec(cat));
+                    let nr = self.node_rect(rect, n.pos, &lay);
                     if p.y < nr.top() + HEADER_H * self.zoom {
                         self.rename_node = Some((id, true));
+                    } else if !n.collapsed
+                        && self.views.get(&id).is_some_and(|v| v.view)
+                        && self
+                            .pictures
+                            .get(&id)
+                            .is_some_and(|pic| super::node::picture_rect(nr, &lay, self.zoom, pic.size).contains(p))
+                    {
+                        sh.view = Some(id);
                     }
                 }
             }

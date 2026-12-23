@@ -40,7 +40,6 @@ pub struct Gallery {
 }
 
 impl App {
-    /// A thumbnail or picture already here.
     /// A thumbnail or picture already here (marked as drawn this frame: kept).
     pub(super) fn thumb(&self, folder: &str, name: &str, max: u32) -> Option<(egui::TextureId, [usize; 2])> {
         let key = (folder.to_string(), name.to_string(), max);
@@ -84,6 +83,11 @@ impl Gallery {
 }
 
 impl Gallery {
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(super) fn asked_for(&self, folder: &str, name: &str) -> bool {
+        self.requested.iter().any(|k| k.0 == folder && k.1 == name)
+    }
+
     /// Every thumbnail and picture's texture freed (the graphics card failed: `gpu`); those shown are asked for again.
     pub(super) fn free_textures(&mut self) {
         self.thumbs.clear();
@@ -112,11 +116,15 @@ impl App {
     }
 
     pub(super) fn request_image(&mut self, folder: &str, name: &str, max: u32) {
+        // (not marked as asked for when it can't be: it is once connected)
+        if !self.connected {
+            return;
+        }
         let key = (folder.to_string(), name.to_string(), max);
         if self.gallery.thumbs.contains_key(&key) || !self.gallery.requested.insert(key) {
             return;
         }
-        if let (Some(c), true) = (&mut self.conn, self.connected) {
+        if let Some(c) = &mut self.conn {
             c.send(&ClientMsg::GetImage {
                 folder: folder.into(),
                 name: name.into(),
@@ -127,6 +135,9 @@ impl App {
 
     /// An image asked for by name has come.
     pub(super) fn on_image_data(&mut self, ctx: &egui::Context, folder: String, name: String, max: u32, png: Vec<u8>) {
+        if max == 0 && self.viewer_image(&folder, &name, &png) {
+            return;
+        }
         let Some(img) = crate::picture::decode(&png) else {
             self.set_status(&format!("Cannot decode {folder}/{name}."), true);
             return;
@@ -141,7 +152,7 @@ impl App {
             self.gallery.wanted = None;
             let tex = ctx.load_texture(format!("{folder}/{name}"), color, TextureOptions::LINEAR);
             self.tab_mut().image = Some((tex, size, format!("{folder}/{name}")));
-            self.tab_mut().image_png = Some((name, png));
+            self.tab_mut().image_png = Some((name, png.into()));
             self.right_tab = Tab::Image;
             // (asked for by name, so shown even with the sidebar closed)
             if !self.shell.settings.right_open {
@@ -180,7 +191,9 @@ impl App {
             let key = ("input".to_string(), file.clone(), NODE_PIC);
             match self.gallery.thumbs.get(&key) {
                 Some((tex, size)) => {
-                    self.tabs[self.cur].canvas.pictures.insert(
+                    let tab = &mut self.tabs[self.cur];
+                    tab.node_pic_tex.insert(id, tex.clone());
+                    tab.canvas.pictures.insert(
                         id,
                         Picture {
                             tex: tex.id(),
@@ -287,7 +300,7 @@ impl App {
         let Some(img) = crate::picture::decode(&png) else {
             return;
         };
-        self.upload_image(ctx, &name, png, img, None);
+        self.upload_image(ctx, &name, png.to_vec(), img, None);
         self.right_tab = super::Tab::Node;
     }
 }

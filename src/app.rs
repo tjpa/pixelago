@@ -44,6 +44,7 @@ mod transfers;
 #[cfg(not(target_arch = "wasm32"))]
 mod updates;
 mod variables;
+mod viewer;
 mod window;
 mod workflows;
 
@@ -142,6 +143,8 @@ pub struct App {
     /// Paint mask: the picture it waits for (tab, Load image node, file), and the editor once open
     mask_wanted: Option<(u64, u32, String)>,
     mask_editor: Option<mask::MaskEditor>,
+    /// the image viewer, while it is open
+    viewer: Option<viewer::Viewer>,
     /// the large text editor, while one is open
     text_editor: Option<text_editor::TextEditor>,
     /// the graphics card's errors, lived through (`gpu`)
@@ -352,6 +355,7 @@ impl App {
             upload_count: 0,
             mask_wanted: None,
             mask_editor: None,
+            viewer: None,
             text_editor: None,
             gpu: Default::default(),
             drops: Default::default(),
@@ -872,6 +876,7 @@ impl App {
     fn canvas_panel(&mut self, root: &mut egui::Ui, now: f64, can_run: bool) {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(root, |ui| {
             self.shared.fullscreen = self.full.on;
+            self.node_views();
             let t = &mut self.tabs[self.cur];
             if t.canvas.show(ui, &mut t.graph, &self.cat, &mut self.shared) {
                 self.sync_json();
@@ -879,6 +884,15 @@ impl App {
             // a picture to choose for a node (its button, its drop-down, or the Node tab's)
             if let Some(id) = self.shared.choose.take() {
                 self.choose_image(ui.ctx(), (self.here(), id));
+            }
+            // a node's picture to view, or to save
+            if let Some(id) = self.shared.view.take() {
+                self.view_node(id);
+            }
+            if let Some(id) = self.shared.download.take()
+                && let Some((path, bytes)) = self.tab().node_files.get(&id).cloned()
+            {
+                self.save_picture(&path, &bytes);
             }
             // the minimap's button under it: one setting for every tab, kept
             if std::mem::take(&mut self.tab_mut().canvas.toggle_minimap) {
@@ -1030,6 +1044,7 @@ impl eframe::App for App {
         self.dropped(ctx);
         #[cfg(target_arch = "wasm32")]
         self.browser_files(ctx);
+        self.viewer_keys(ctx);
         if self.mask_editor.is_none() {
             self.shortcuts(ctx);
         }
@@ -1086,6 +1101,7 @@ impl eframe::App for App {
         self.canvas_panel(root, now, can_run);
         // (a file dragged from a browser and let go over the canvas)
         self.files_dropped_on_canvas(ctx);
+        self.viewer_ui(ctx);
     }
 }
 
@@ -1103,6 +1119,12 @@ fn texture_image(ctx: &egui::Context, size: [usize; 2], rgba: &[u8]) -> egui::Co
 fn fit_texture(size: [usize; 2], rgba: &[u8], max: usize) -> ([usize; 2], std::borrow::Cow<'_, [u8]>) {
     let [w, h] = size;
     let k = w.max(h).div_ceil(max.max(1));
+    shrink(size, rgba, k)
+}
+
+/// `rgba` shrunk by the whole factor `k`, each pixel the mean of the pixels it stands for.
+fn shrink(size: [usize; 2], rgba: &[u8], k: usize) -> ([usize; 2], std::borrow::Cow<'_, [u8]>) {
+    let [w, h] = size;
     if k <= 1 || rgba.len() != w * h * 4 {
         return (size, rgba.into());
     }

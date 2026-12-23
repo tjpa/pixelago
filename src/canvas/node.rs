@@ -701,15 +701,7 @@ impl Canvas {
             }
         }
         if let Some(p) = self.pictures.get(&n.id).filter(|_| !collapsed) {
-            let w = nr.width() - 16.0 * z;
-            let h = lay.picture * z - 8.0 * z;
-            let pr = Rect::from_min_size(
-                pos2(nr.min.x + 8.0 * z, nr.min.y + (lay.height - lay.picture) * z + 4.0 * z),
-                vec2(w, h),
-            );
-            // the picture fits the box, its aspect kept
-            let s = (pr.width() / p.size.x).min(pr.height() / p.size.y);
-            let ir = Rect::from_center_size(pr.center(), p.size * s);
+            let ir = picture_rect(nr, lay, z, p.size);
             painter.image(
                 p.tex,
                 ir,
@@ -829,6 +821,16 @@ pub(super) fn shown_rect(nr: Rect, lay: &NodeLayout, z: f32) -> Rect {
         pos2(nr.min.x + 8.0 * z, nr.min.y + (lay.height - lay.picture - 8.0) * z),
         vec2(nr.width() - 16.0 * z, lay.picture * z),
     )
+}
+
+/// Where a node's picture (`size` large) is drawn: fitted in the box under its rows, its aspect kept.
+pub(super) fn picture_rect(nr: Rect, lay: &NodeLayout, z: f32, size: egui::Vec2) -> Rect {
+    let pr = Rect::from_min_size(
+        pos2(nr.min.x + 8.0 * z, nr.min.y + (lay.height - lay.picture) * z + 4.0 * z),
+        vec2(nr.width() - 16.0 * z, lay.picture * z - 8.0 * z),
+    );
+    let s = (pr.width() / size.x).min(pr.height() / size.y);
+    Rect::from_center_size(pr.center(), size * s)
 }
 
 /// The width the text in that box wraps at: inside its margins, a scroll bar's room (`bar`) kept, all of it zooming.

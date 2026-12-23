@@ -84,6 +84,8 @@ impl App {
                 );
                 let file = path.rsplit(['/', '\\']).next().unwrap_or("image.png").to_string();
                 self.agent_image(node, &file);
+                let png = std::sync::Arc::new(png);
+                self.tab_mut().node_files.insert(node, (path.clone(), png.clone()));
                 self.tab_mut().image = Some((tex, size, path));
                 self.tab_mut().image_png = Some((file, png));
                 // a thumbnail on the node (a small copy: the canvas draws it small)

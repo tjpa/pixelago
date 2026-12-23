@@ -78,6 +78,8 @@ impl App {
         t.canvas.pictures.clear();
         t.textures.clear();
         t.node_pic.clear();
+        t.node_pic_tex.clear();
+        t.node_files.clear();
         if fit {
             self.tab_mut().canvas.fit_later();
         }

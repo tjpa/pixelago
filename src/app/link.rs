@@ -61,6 +61,10 @@ impl App {
     /// The connection opened.
     pub(super) fn link_opened(&mut self, now: f64) {
         self.connected = true;
+        // (the nodes' files are asked for again: this engine's may differ; what they show stays until those come)
+        for t in &mut self.tabs {
+            t.node_pic.clear();
+        }
         self.shell.retry_at = None;
         self.shell.opened_at = now;
         #[cfg(not(target_arch = "wasm32"))]
@@ -310,5 +314,41 @@ mod tests {
         a.shell.ended = true;
         a.handle_one(&ctx, 50.0, Incoming::Closed);
         assert_eq!((a.link(), a.shell.retry_at), (Link::Off, None));
+    }
+
+    /// A Load image node keeps its picture while the engine is away, and asks for it again once it is back.
+    #[test]
+    fn a_nodes_picture_stays_through_a_dropped_connection() {
+        let (ctx, mut a) = (egui::Context::default(), app());
+        let catalog = r#"[{"type":"LoadImage","title":"Load image","output":false,"outputs":[],
+            "inputs":[{"name":"image","kind":"text","folder":"input","image":true}]}]"#;
+        a.take_catalog(serde_json::from_str(catalog).unwrap());
+        let id = a.tabs[a.cur].graph.add("LoadImage", egui::pos2(0.0, 0.0), &a.cat);
+        let file = pixelago_protocol::Input::Text("a.png".into());
+        a.tabs[a.cur].graph.nodes[0].lits.insert("image".into(), file);
+        let mut png = Vec::new();
+        image::RgbaImage::new(2, 2)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let max = crate::app::gallery::NODE_PIC;
+        // (wanted before there is a connection: asked for once there is one, not taken for asked)
+        a.input_pictures();
+        for (opened, lost) in [(0.0, 100.0), (101.0, 200.0)] {
+            a.handle_one(&ctx, opened, Incoming::Opened);
+            a.input_pictures();
+            assert!(a.gallery.asked_for("input", "a.png"));
+            a.on_image_data(&ctx, "input".into(), "a.png".into(), max, png.clone());
+            a.input_pictures();
+            assert_eq!(a.tab().node_pic.get(&id).map(String::as_str), Some("a.png"));
+            a.handle_one(&ctx, lost, Incoming::Closed);
+            // (what `connect` does)
+            a.gallery = Default::default();
+            a.input_pictures();
+            let tex = a.tab().canvas.pictures[&id].tex;
+            assert!(
+                ctx.tex_manager().read().meta(tex).is_some(),
+                "its texture is still there"
+            );
+        }
     }
 }
