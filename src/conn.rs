@@ -196,6 +196,8 @@ pub struct Conn {
     protocol: Option<u32>,
     /// Whether it has opened.
     opened: bool,
+    /// Whether anything has arrived since this was last asked (`heard`).
+    heard: bool,
     /// The number of the last message sent.
     sent: u64,
     /// (protocol 19) while an engine on another machine has not taken the access token, what the app sends (but the
@@ -242,6 +244,7 @@ impl Conn {
             pending: Default::default(),
             protocol: None,
             opened: false,
+            heard: false,
             sent: 0,
             held: None,
         })
@@ -307,10 +310,16 @@ impl Conn {
         id
     }
 
+    /// Whether anything has arrived since the last call.
+    pub fn heard(&mut self) -> bool {
+        std::mem::take(&mut self.heard)
+    }
+
     /// What has arrived since the last call.
     pub fn poll(&mut self) -> Vec<Incoming> {
         let mut out = Vec::new();
         while let Some(ev) = self.rx.try_recv() {
+            self.heard = true;
             match ev {
                 WsEvent::Opened => {
                     self.opened = true;

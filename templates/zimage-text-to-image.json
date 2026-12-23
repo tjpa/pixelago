@@ -3,7 +3,7 @@
     "name": "Text to image",
     "family": "Z-Image",
     "task": "create",
-    "about": "Sharp, photographic pictures from a prompt. Quick, and good at text in pictures.",
+    "about": "Sharp, photographic images from a prompt. Quick, and good at text in images.",
     "details": "Z-Image Turbo, int8, eight steps.",
     "added": 1795552363
   },

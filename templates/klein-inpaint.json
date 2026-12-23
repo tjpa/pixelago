@@ -3,8 +3,8 @@
     "name": "Inpaint",
     "family": "FLUX.2 Klein",
     "task": "edit",
-    "about": "Paint over part of your picture and say what goes there; the rest stays.",
-    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the picture on Load image. Paint the mask with Paint mask; the mask is the picture's transparent part.",
+    "about": "Paint over part of your image and say what goes there; the rest stays.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the image on Load image. Paint the mask with Paint mask; the mask is the image's transparent part.",
     "added": 1795552363
   },
   "nodes": [

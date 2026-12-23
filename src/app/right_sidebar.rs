@@ -355,7 +355,7 @@ impl App {
                 if ui
                     .button("Use its seed")
                     .on_hover_text(
-                        "Set this workflow's seeds to the ones that made this image, and keep them (fixed), to change something else and see it on the same picture",
+                        "Set this workflow's seeds to the ones that made this image, and keep them (fixed), to change something else and see what it does to the same image",
                     )
                     .clicked()
                 {

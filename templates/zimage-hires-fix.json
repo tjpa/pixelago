@@ -3,7 +3,7 @@
     "name": "Hires fix",
     "family": "Z-Image",
     "task": "create",
-    "about": "A larger picture from a prompt, drawn small first, then enlarged with sharper detail.",
+    "about": "A larger image from a prompt, drawn small first, then enlarged with sharper detail.",
     "details": "Z-Image Turbo, int8. 1024 × 1024, enlarged to 1536 × 1536 and sampled again at denoise 0.50. Upscale image by's factor sets another size.",
     "added": 1795552363
   },

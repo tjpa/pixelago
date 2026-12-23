@@ -60,7 +60,7 @@ pub struct Files {
     /// Outputs being copied into the input folder, by the number of the message: where each copy goes once it is made.
     copying: BTreeMap<u64, CopyFor>,
     /// Files being uploaded into the input folder from the Inputs tab, by the number of the message.
-    uploading: BTreeSet<u64>,
+    pub(super) uploading: BTreeSet<u64>,
     /// (the browser) the root and folder files being chosen in the browser's dialog go into
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub pick_upload: Option<(String, String)>,
@@ -1289,7 +1289,7 @@ impl App {
         if cx.entries.is_empty() {
             let said = match root {
                 MODELS => "The engine has none of its model folders.",
-                INPUT => "Upload pictures, or drop them here, to use them in a workflow.",
+                INPUT => "Upload images, or drop them here, to use them in a workflow.",
                 OUTPUT => "What workflows save shows here.",
                 _ => "Save a workflow to list it here.",
             };
@@ -2360,7 +2360,7 @@ impl App {
             let (title, kinds) = if root == MODELS {
                 ("Upload models to the engine", "Models")
             } else {
-                ("Upload to the engine's inputs", "Pictures, sounds and videos")
+                ("Upload to the engine's inputs", "Images, sounds and videos")
             };
             let Some(paths) = rfd::FileDialog::new()
                 .set_title(title)
@@ -2400,7 +2400,7 @@ impl App {
     /// Uploads a file into the folder `to` of the input folder, under its own name.
     pub(super) fn upload_input(&mut self, name: &str, bytes: Vec<u8>, to: &str) {
         if pixelago_protocol::file_kind(name).is_none() {
-            self.set_status(&format!("{name} is not a picture, a sound or a video."), true);
+            self.set_status(&format!("{name} is not an image, a sound or a video."), true);
             return;
         }
         if bytes.len() as u64 > MAX_UPLOAD {
@@ -2621,7 +2621,7 @@ impl App {
                 let on = self.tab().canvas.node_at(at, &self.tab().graph, &self.cat);
                 let spot = self.tab().canvas.to_canvas(at);
                 if pics.is_empty() {
-                    self.set_status("Only pictures can be loaded onto the canvas yet.", true);
+                    self.set_status("Only images can be loaded onto the canvas yet.", true);
                 } else if d.root == INPUT {
                     for (k, p) in pics.iter().enumerate() {
                         self.add_input(

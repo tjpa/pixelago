@@ -1512,7 +1512,7 @@ mod tests {
         let ctx = &egui::Context::default();
         let mut a = app();
         let tabs = a.tabs.len();
-        let other = "This isn't a Pixelago workflow. Pixelago opens workflows and pictures it saved.";
+        let other = "This isn't a Pixelago workflow. Pixelago opens workflows and images it saved.";
         let damaged = "This Pixelago workflow is damaged and can't be read. The console says where.";
         for (name, bytes, reason, said) in [
             (

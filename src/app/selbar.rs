@@ -2,7 +2,7 @@
 //! selection"). It replaces the right-click menus of nodes and groups.
 //! - Nodes: delete, header colour, rename (one node), show in Properties, collapse, bypass, lock; with several selected,
 //!   group and align too;
-//!   ⋮ holds mute, duplicate, run up to here, the clipboard, group and align.
+//!   ⋮ holds mute, duplicate, fields as inputs, the clipboard, group and align.
 //! - A group: delete, colour, rename, fit to its nodes, lock; select, bypass or mute the nodes inside.
 //! - A note: delete, colour.
 //!

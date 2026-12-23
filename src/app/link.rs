@@ -10,6 +10,8 @@ use crate::theme;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Link {
     Connected,
+    /// connected, but the engine has said nothing for a while
+    Silent,
     /// the engine this app started is loading (natively)
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Starting,
@@ -33,6 +35,22 @@ const GOOD: f64 = 10.0;
 
 const LOST: &str = "The connection to the engine was lost. Reconnecting…";
 
+/// An engine that sends its machine's load once a second and says nothing for this long (s) is said not to respond, and
+/// after `LOST_AFTER` its connection is taken for lost: one can break without either end being told (a network gone, a
+/// computer asleep). An image or a piece of a file on a slow network holds up what comes after it, hence the room.
+const SILENT: f64 = 10.0;
+const LOST_AFTER: f64 = 30.0;
+
+/// The same while this app sends a file: natively nothing is read until a frame is sent, and one may be 64 MB.
+const LOST_SENDING: f64 = 180.0;
+
+/// The longest a try at a dropped connection may take (s) before the next.
+const TRY_FOR: f64 = 15.0;
+
+/// The most counted between two looks (s): the app asleep, or its tab in the background, hears nothing, which says
+/// nothing of the engine.
+const LOOK: f64 = 2.0;
+
 /// The wait before try number `tries` (from 0), in seconds.
 fn wait(tries: u32) -> f64 {
     [1.0, 2.0, 4.0, 8.0, 15.0][tries.min(4) as usize]
@@ -41,7 +59,11 @@ fn wait(tries: u32) -> f64 {
 impl App {
     pub(super) fn link(&self) -> Link {
         if self.connected {
-            return Link::Connected;
+            return if self.shell.quiet >= SILENT && !self.sending() {
+                Link::Silent
+            } else {
+                Link::Connected
+            };
         }
         if self.shell.again.is_some() {
             return Link::Reconnecting;
@@ -55,6 +77,50 @@ impl App {
             Link::Connecting
         } else {
             Link::Off
+        }
+    }
+
+    /// Whether this app is sending the engine a file.
+    fn sending(&self) -> bool {
+        use crate::transfers::State;
+        !self.uploads.is_empty()
+            || !self.files.uploading.is_empty()
+            || self
+                .transfers
+                .list
+                .iter()
+                .any(|t| t.is_put() && t.state == State::Running)
+    }
+
+    /// Each frame, after the engine's messages: how long it has said nothing, and what follows from that.
+    pub(super) fn watch_link(&mut self, ctx: &egui::Context, now: f64) {
+        let passed = (now - self.shell.counted_at).clamp(0.0, LOOK);
+        self.shell.counted_at = now;
+        let Some(conn) = &mut self.conn else { return };
+        if conn.heard() {
+            self.shell.quiet = 0.0;
+        } else {
+            self.shell.quiet += passed;
+        }
+        self.weigh_silence(now);
+        if self.conn.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+    }
+
+    fn weigh_silence(&mut self, now: f64) {
+        if self.connected {
+            // (an engine that has sent its load on this connection sends it each second; an older one never does)
+            if self.system.is_none() {
+                self.shell.quiet = 0.0;
+            }
+            let most = if self.sending() { LOST_SENDING } else { LOST_AFTER };
+            if self.shell.quiet >= most {
+                self.link_lost(now);
+            }
+        } else if self.shell.again.is_some() && self.shell.quiet >= TRY_FOR {
+            self.disconnect();
+            self.try_later(now);
         }
     }
 
@@ -143,6 +209,7 @@ impl App {
         let link = self.link();
         let (label, dot) = match link {
             Link::Connected => (crate::conn::shown(&self.url).to_string(), theme::OK),
+            Link::Silent => ("Engine not responding…".into(), theme::WARN),
             Link::Starting => ("Starting engine…".into(), theme::WARN),
             Link::Connecting => ("Connecting…".into(), theme::WARN),
             Link::Reconnecting => ("Reconnecting…".into(), theme::WARN),
@@ -166,7 +233,7 @@ impl App {
                 .margin(crate::theme::FIELD_MARGIN)
                 .desired_width(220.0),
         );
-        if link == Link::Connected && !self.engine.is_empty() {
+        if matches!(link, Link::Connected | Link::Silent) && !self.engine.is_empty() {
             ui.label(RichText::new(&self.engine).color(theme::faint()).small());
         }
         ui.horizontal(|ui| {
@@ -185,6 +252,17 @@ impl App {
                     #[cfg(not(target_arch = "wasm32"))]
                     if ui.button("Stop Engine").clicked() {
                         self.stop_engine();
+                        ui.close();
+                    }
+                }
+                Link::Silent => {
+                    if ui.add(theme::primary("Reconnect")).clicked() {
+                        self.connect_now(ctx);
+                        ui.close();
+                    }
+                    if ui.button("Disconnect").clicked() {
+                        self.let_go();
+                        self.set_status("Disconnected.", false);
                         ui.close();
                     }
                 }
@@ -290,6 +368,103 @@ mod tests {
         // (a good while open: quickly again)
         lose(&mut a, 107.2, 200.0);
         assert_eq!(a.shell.retry_at, Some(201.0));
+    }
+
+    fn load() -> Incoming {
+        let system = pixelago_protocol::SystemStats::default();
+        Incoming::Msg(pixelago_protocol::ServerMsg::System { system }, None)
+    }
+
+    #[test]
+    fn an_engine_gone_silent_is_said_so_then_its_connection_is_tried_again() {
+        let (ctx, mut a) = (egui::Context::default(), app());
+        a.handle_one(&ctx, 0.0, Incoming::Opened);
+        // (one that never sent its load says nothing by its silence)
+        a.shell.quiet = 100.0;
+        a.weigh_silence(100.0);
+        assert_eq!((a.link(), a.shell.quiet), (Link::Connected, 0.0));
+        a.handle_one(&ctx, 100.0, load());
+        for (quiet, link) in [(9.0, Link::Connected), (10.0, Link::Silent), (29.0, Link::Silent)] {
+            a.shell.quiet = quiet;
+            a.weigh_silence(100.0 + quiet);
+            assert_eq!(a.link(), link, "{quiet}");
+        }
+        // (sending a file: longer, and not said, as nothing is read meanwhile)
+        a.uploads.insert(1, (a.here(), 1));
+        a.shell.quiet = 60.0;
+        a.weigh_silence(160.0);
+        assert_eq!(a.link(), Link::Connected);
+        a.uploads.clear();
+        a.weigh_silence(160.0);
+        assert_eq!((a.link(), a.shell.retry_at), (Link::Reconnecting, Some(161.0)));
+        assert_eq!(a.tab().status, LOST);
+    }
+
+    #[test]
+    fn a_try_that_hears_nothing_gives_way_to_the_next() {
+        let mut a = app();
+        lose(&mut a, 0.0, 100.0);
+        a.shell.quiet = 14.0;
+        a.weigh_silence(115.0);
+        assert_eq!(a.shell.retry_at, Some(101.0));
+        a.shell.quiet = 15.0;
+        a.weigh_silence(116.0);
+        assert_eq!((a.link(), a.shell.retry_at), (Link::Reconnecting, Some(118.0)));
+    }
+
+    /// A real connection to an engine that opens it, sends its load once, then nothing: heard, then counted silent,
+    /// with time the app slept through not counted.
+    #[test]
+    fn silence_is_counted_only_while_the_app_looks() {
+        let engine = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", engine.local_addr().unwrap());
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let served = std::thread::spawn(move || {
+            let mut ws = tungstenite::accept(engine.accept().unwrap().0).unwrap();
+            let system = pixelago_protocol::SystemStats::default();
+            let m = serde_json::to_string(&pixelago_protocol::ServerMsg::System { system }).unwrap();
+            ws.send(tungstenite::Message::Text(m)).unwrap();
+            let _ = wait.recv();
+        });
+        let (ctx, mut a) = (egui::Context::default(), app());
+        a.url = url;
+        a.connect(&ctx);
+        for _ in 0..500 {
+            a.handle(&ctx, 0.0);
+            a.watch_link(&ctx, 0.0);
+            if a.system.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(a.system.is_some());
+        // an hour asleep
+        a.watch_link(&ctx, 3600.0);
+        assert_eq!((a.link(), a.shell.quiet), (Link::Connected, 2.0));
+        for t in 1..=9 {
+            a.watch_link(&ctx, 3600.0 + f64::from(t));
+        }
+        assert_eq!(a.link(), Link::Silent);
+        for t in 10..=28 {
+            a.watch_link(&ctx, 3600.0 + f64::from(t));
+        }
+        assert_eq!(a.link(), Link::Reconnecting);
+        done.send(()).unwrap();
+        served.join().unwrap();
+    }
+
+    /// An image chosen with no engine to take it is not shown on its node, nor one whose upload a drop cut short.
+    #[test]
+    fn a_node_shows_no_image_the_engine_did_not_get() {
+        let (ctx, mut a) = (egui::Context::default(), app());
+        a.upload_to(&ctx, a.here(), 1, "a.png", vec![0], [1, 1], &[0; 4]);
+        assert!(a.tab().canvas.pictures.is_empty() && a.tab().error);
+        a.handle_one(&ctx, 0.0, Incoming::Opened);
+        a.picture(&ctx, 1, [1, 1], &[0; 4], None);
+        a.uploads.insert(5, (a.here(), 1));
+        assert!(!a.tab().canvas.pictures.is_empty());
+        a.handle_one(&ctx, 50.0, Incoming::Closed);
+        assert!(a.tab().canvas.pictures.is_empty());
     }
 
     #[test]

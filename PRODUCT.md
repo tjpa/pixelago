@@ -44,7 +44,7 @@ Pixelago is a node-based image generation tool. A graph of model nodes (load, en
 
 ## Evidence on Hand
 
-Real outputs from the engine in the output folder, and each built-in template's picture; saved graphs "moss t2i", "lighthouse v1", "edit gate", "control gate". No users, testimonials or benchmarks beyond the engine's own timings.
+Real outputs from the engine in the output folder, and each built-in template's image; saved graphs "moss t2i", "lighthouse v1", "edit gate", "control gate". No users, testimonials or benchmarks beyond the engine's own timings.
 
 ## Product Principles
 

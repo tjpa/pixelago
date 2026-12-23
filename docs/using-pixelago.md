@@ -6,13 +6,14 @@ New here? Start with [your first image](../README.md#make-your-first-image), the
 
 - **The canvas**, in the middle, holds your workflow.
 - **The left panel** has tabs for Nodes, Models, Inputs, Workflows, Variables and the Assistant.
-- **The right panel** shows the selected node's properties, the latest picture, the queue, your outputs, and the
+- **The right panel** shows the selected node's properties, the latest image, the queue, your outputs, and the
   workflow as JSON.
   Both panels start closed: click an icon at either edge to open one, and again to close it.
 - **The bar at the bottom** shows progress and how many problems the workflow has. Click the problems to go to each
   one. **Console** shows the engine's messages; drag over them to select a part, then right-click to copy it.
 - **The button at the top right** shows whether the engine is connected. If the connection drops, Pixelago reconnects
-  by itself; click the button to connect at once or to stop trying.
+  by itself; click the button to connect at once or to stop trying. If the engine goes quiet, the button says
+  **Engine not responding…** and Pixelago reconnects after about 30 seconds.
 
 ## Working on the canvas
 
@@ -51,14 +52,14 @@ Useful keys (change them in **Preferences > Keymap**):
 **Run** sends the workflow to the engine. The number beside it sets how many runs to queue. The menu on the button
 has two more modes: **Repeat** runs back to back until you stop it, and **Live** runs after each edit.
 
-To get a different picture each time, set the seed to change after each run.
+To get a different image each time, set the seed to change after each run.
 
 - Problems are marked on their nodes in red, with the reason, while you edit.
 - Nodes marked **cached** won't run again, because nothing they depend on has changed.
 - The **Queue** tab shows what's waiting. You can reorder or cancel runs there. Below it is a history of past runs,
   and you can open the workflow of any of them.
 
-## Pictures and workflows
+## Images and workflows
 
 - **See an image at full size:** double-click it on its node, or point at it and press the arrows icon. Scroll to zoom,
   drag to move, and press **Esc** to close. The left and right arrow keys go through your recent images.
@@ -67,8 +68,8 @@ To get a different picture each time, set the seed to change after each run.
   result to slide between them, or double-click it to compare them at full size. It saves nothing.
 - **Save an image:** point at it on its node and press the download icon. It goes to your Downloads folder, unless you
   choose another in Preferences.
-- **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image
-  tab. This works for pictures Pixelago saved.
+- **Get a workflow back from an image:** drop the image on the canvas, or press **Open its workflow** in the Image
+  tab. This works for images Pixelago saved.
 - **Use an image as input:** drop it on a **Load image** node, press **Choose Image…** on an empty one, or press
   **Use as input** in the Image tab.
 - **Start from a template:** press **T** or **Templates** beside the workflow tabs. **Create**, **Edit** and **Upscale**
@@ -79,7 +80,7 @@ Where things are kept:
 
 | | Linux | Windows |
 | --- | --- | --- |
-| Pictures | `~/Pictures/Pixelago` | `Pictures\Pixelago` |
+| Images | `~/Pictures/Pixelago` | `Pictures\Pixelago` |
 | Workflows and inputs | `~/.local/share/pixelago` | `%LOCALAPPDATA%\pixelago` |
 | Settings | `~/.config/pixelago` | `%APPDATA%\pixelago` |
 
@@ -107,5 +108,5 @@ download's signature before installing it. You can go back to the previous versi
 ## Reporting a problem
 
 **Help > Report a problem…** opens a report for you to read first. It has your versions, graphics card and memory, the
-kinds of node in the workflow, and the end of the engine's log. It leaves out pictures and prompts, and hides your
+kinds of node in the workflow, and the end of the engine's log. It leaves out images and prompts, and hides your
 home folder and model file names. Nothing is sent until you press **Send Report**.

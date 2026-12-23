@@ -3,7 +3,7 @@
     "name": "Text to image",
     "family": "MOSS-Image",
     "task": "create",
-    "about": "A picture from a prompt, with a second prompt for what to avoid.",
+    "about": "An image from a prompt, with a second prompt for what to avoid.",
     "details": "MOSS-Image, int8.",
     "added": 1795552363
   },

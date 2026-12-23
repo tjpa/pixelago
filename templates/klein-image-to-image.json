@@ -3,8 +3,8 @@
     "name": "Image to image",
     "family": "FLUX.2 Klein",
     "task": "edit",
-    "about": "Redraw your picture in another style, keeping its layout.",
-    "details": "FLUX.2 Klein 9B, distilled, four steps at denoise 0.60. Choose the picture on Load image. Describe the whole result: what it shows and its style.",
+    "about": "Redraw your image in another style, keeping its layout.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps at denoise 0.60. Choose the image on Load image. Describe the whole result: what it shows and its style.",
     "added": 1795552363
   },
   "nodes": [

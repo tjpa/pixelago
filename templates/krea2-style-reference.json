@@ -3,8 +3,8 @@
     "name": "Style reference",
     "family": "Krea 2",
     "task": "create",
-    "about": "A new picture in the style of up to three of yours.",
-    "details": "Krea 2 Turbo, int8, with its style reference LoRA. Choose the style pictures on Load image, then say what to draw. The result has the first one's shape.",
+    "about": "A new image in the style of up to three of yours.",
+    "details": "Krea 2 Turbo, int8, with its style reference LoRA. Choose the style images on Load image, then say what to draw. The result has the first one's shape.",
     "added": 1795552363
   },
   "nodes": [

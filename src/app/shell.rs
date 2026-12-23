@@ -44,6 +44,9 @@ pub struct Shell {
     /// when the last connection opened, and the tries made since a good one
     pub(super) opened_at: f64,
     pub(super) tries: u32,
+    /// how long the engine has said nothing (s), and when that was last counted
+    pub(super) quiet: f64,
+    pub(super) counted_at: f64,
     /// the interface scale being dragged, in %, applied when let go
     pub scale_edit: Option<f32>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -119,6 +122,8 @@ impl Shell {
             again: None,
             opened_at: 0.0,
             tries: 0,
+            quiet: 0.0,
+            counted_at: 0.0,
             scale_edit: None,
             #[cfg(not(target_arch = "wasm32"))]
             retry_until: 0.0,

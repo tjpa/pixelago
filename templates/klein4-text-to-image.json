@@ -3,7 +3,7 @@
     "name": "Text to image",
     "family": "FLUX.2 Klein 4B",
     "task": "create",
-    "about": "A quick picture from a prompt. The one for GPUs with less memory.",
+    "about": "A quick image from a prompt. The one for GPUs with less memory.",
     "details": "FLUX.2 Klein 4B, four steps.",
     "added": 1795552363
   },

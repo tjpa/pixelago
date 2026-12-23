@@ -34,7 +34,7 @@ Paste any of these into File Explorer's address bar:
 
 | What | Where |
 | --- | --- |
-| Pictures | `Pixelago` in your Pictures folder |
+| Images | `Pixelago` in your Pictures folder |
 | Workflows and inputs | `%LOCALAPPDATA%\pixelago` |
 | CUDA libraries Pixelago downloaded | `%LOCALAPPDATA%\pixelago\cuda-13` |
 | Settings and logs | `%APPDATA%\pixelago` |
@@ -50,7 +50,7 @@ kept, and you can go back to it in **Preferences > About**.
 ## Removing it
 
 Delete the `Pixelago` folder and the `.pixelago-previous` folder beside it, if there is one. To remove your workflows,
-settings and the downloaded libraries too, delete `%LOCALAPPDATA%\pixelago` and `%APPDATA%\pixelago`. Your pictures and
+settings and the downloaded libraries too, delete `%LOCALAPPDATA%\pixelago` and `%APPDATA%\pixelago`. Your images and
 model files stay where they are.
 
 ## If something goes wrong

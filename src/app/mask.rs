@@ -202,7 +202,7 @@ impl MaskEditor {
         }
         let mut png = Vec::new();
         image::RgbaImage::from_raw(self.w as u32, self.h as u32, out)
-            .ok_or("the picture's size")?
+            .ok_or("the image's size")?
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;
         Ok(png)

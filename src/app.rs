@@ -397,6 +397,7 @@ impl App {
         match Conn::open(&self.url, move || ctx2.request_repaint()) {
             Ok(c) => {
                 self.conn = Some(c);
+                self.shell.quiet = 0.0;
                 self.asked.clear();
                 self.shared.files.clear();
                 self.gallery = Default::default();
@@ -446,7 +447,12 @@ impl App {
         self.forget_jobs();
         self.agent_forget();
         self.wfs.forget_saves();
-        self.uploads.clear();
+        // (an image on its way did not get there: its node shows it no more)
+        for (tab, node) in std::mem::take(&mut self.uploads).into_values() {
+            if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab) {
+                t.canvas.pictures.remove(&node);
+            }
+        }
         self.files = Default::default();
         self.subscribed = false;
         self.transfers.on_closed();
@@ -719,7 +725,8 @@ impl App {
     }
 
     /// Uploads `bytes` (a picture named `name`, `size` and `rgba` decoded) for the Load image node `node` of tab
-    /// `tab`, which shows it at once and names the file when the engine has stored it.
+    /// `tab`, which shows it at once and names the file when the engine has stored it. Not connected, the node keeps what
+    /// it has: it would seem to hold an image it does not.
     #[allow(clippy::too_many_arguments)]
     fn upload_to(
         &mut self,
@@ -731,9 +738,6 @@ impl App {
         size: [usize; 2],
         rgba: &[u8],
     ) {
-        if tab == self.here() {
-            self.picture(ctx, node, size, rgba, Some([size[0] as u32, size[1] as u32]));
-        }
         self.upload_count += 1;
         let key = format!("{name}#{}", self.upload_count);
         match &mut self.conn {
@@ -741,8 +745,14 @@ impl App {
                 let sent = c.upload(&key, bytes, None);
                 self.uploads.insert(sent, (tab, node));
                 self.set_status(&format!("Uploading {name}…"), false);
+                if tab == self.here() {
+                    self.picture(ctx, node, size, rgba, Some([size[0] as u32, size[1] as u32]));
+                }
             }
-            _ => self.set_status("Not connected: the image cannot be uploaded.", true),
+            _ => self.set_status(
+                &format!("{name} was not uploaded: the engine is not connected. Connect, then choose it again."),
+                true,
+            ),
         }
         self.sync_json();
     }
@@ -1031,6 +1041,7 @@ impl eframe::App for App {
         let now = ctx.input(|i| i.time);
         self.stats.frame(now, frame.info().cpu_usage);
         self.handle(ctx, now);
+        self.watch_link(ctx, now);
         #[cfg(not(target_arch = "wasm32"))]
         if std::mem::take(&mut self.test.gpu_fail) {
             self.test_gpu_fail(ctx);

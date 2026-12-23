@@ -3,7 +3,7 @@
     "name": "Text to image",
     "family": "MiniMax-H3",
     "task": "create",
-    "about": "Large, detailed pictures from a prompt. A big download.",
+    "about": "Large, detailed images from a prompt. A big download.",
     "details": "MiniMax-H3, 2048 × 2048.",
     "added": 1795552363
   },

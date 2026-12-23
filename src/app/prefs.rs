@@ -529,7 +529,7 @@ impl App {
         if hit(q, g, seeds) {
             row_bare(ui, |ui| {
                 ui.checkbox(&mut s.seeds_before, seeds).on_hover_text(
-                    "A seed set to random, +1 or −1 changes as a run is sent, so the seed shown is the one the picture was made with. Off: it changes after, showing the next run's.",
+                    "A seed set to random, +1 or −1 changes as a run is sent, so the seed shown is the one the image was made with. Off: it changes after, showing the next run's.",
                 );
             });
         }
@@ -907,6 +907,7 @@ impl App {
         if hit(q, g, "Status") {
             let (dot, text) = match self.link() {
                 Link::Connected => (theme::OK, format!("Connected · {}", self.engine)),
+                Link::Silent => (theme::WARN, "The engine is not responding…".to_string()),
                 Link::Starting => (theme::WARN, "Starting…".to_string()),
                 Link::Connecting => (theme::WARN, "Connecting…".to_string()),
                 Link::Reconnecting => (theme::WARN, "Connection lost. Reconnecting…".to_string()),
@@ -1133,7 +1134,7 @@ impl App {
                 note(
                     ui,
                     &format!(
-                        "The built-in engine's: the models it reads and where it writes the pictures it makes. They apply when it starts; Restart engine applies them now. Workflows and uploaded inputs are kept in {}.",
+                        "The built-in engine's: the models it reads and where it writes the images it makes. They apply when it starts; Restart engine applies them now. Workflows and uploaded inputs are kept in {}.",
                         crate::bundle::data_dir().display()
                     ),
                 );
@@ -1256,7 +1257,7 @@ impl App {
                 });
                 note(
                     ui,
-                    "Where pictures you save and files you download from the engine go. Empty: your Downloads folder.",
+                    "Where images you save and files you download from the engine go. Empty: your Downloads folder.",
                 );
             }
             #[cfg(target_arch = "wasm32")]

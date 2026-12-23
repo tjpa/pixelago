@@ -3,8 +3,8 @@
     "name": "Edit, instruction expanded (Turbo)",
     "family": "Qwen-Image 2.1",
     "task": "edit",
-    "about": "Write a short change; it is expanded into a detailed one by looking at your picture.",
-    "details": "Qwen-Image 2.1's edit expander (Qwen3.5 9B, int8), then Qwen-Image 2.1 Turbo, eight steps. Choose the picture on Load image.",
+    "about": "Write a short change; it is expanded into a detailed one by looking at your image.",
+    "details": "Qwen-Image 2.1's edit expander (Qwen3.5 9B, int8), then Qwen-Image 2.1 Turbo, eight steps. Choose the image on Load image.",
     "added": 1796424129
   },
   "nodes": [

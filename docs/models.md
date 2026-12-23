@@ -120,7 +120,7 @@ From [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/
 | `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` (magic prompt only) | `loras` | 0.8 GB | [ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) (sign in first) |
 
 Ideogram's own int8 model, `ideogram_4.6_int8_convrot.safetensors` (9.6 GB), works too. It's on the same page as the
-magic prompt LoRA, so you have to sign in for it. Its pictures drift a little further from the full model's.
+magic prompt LoRA, so you have to sign in for it. Its images drift a little further from the full model's.
 
 ## SeedVR2
 

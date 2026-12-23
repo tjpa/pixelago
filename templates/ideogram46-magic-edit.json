@@ -3,8 +3,8 @@
     "name": "Edit an image, magic prompt",
     "family": "Ideogram 4.6",
     "task": "edit",
-    "about": "Write a short change; it is expanded into a detailed one by looking at your picture.",
-    "details": "Ideogram's magic prompt (the text encoder with its LoRA), then Ideogram 4.6 dev, int8, 12 steps. Choose the picture on Load image. Preserve unchanged puts back the pixels the edit didn't change.",
+    "about": "Write a short change; it is expanded into a detailed one by looking at your image.",
+    "details": "Ideogram's magic prompt (the text encoder with its LoRA), then Ideogram 4.6 dev, int8, 12 steps. Choose the image on Load image. Preserve unchanged puts back the pixels the edit didn't change.",
     "added": 1795552363
   },
   "nodes": [

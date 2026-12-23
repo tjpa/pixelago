@@ -43,10 +43,7 @@ impl App {
             .then(|| std::fs::read_to_string(crate::settings::dir().join("engine.log")).ok())
             .flatten()
         {
-            Some(t) => t
-                .lines()
-                .map(|l| l.strip_prefix("pixelago-server: ").unwrap_or(l).to_string())
-                .collect(),
+            Some(t) => t.lines().map(|l| super::console::bare(l).to_string()).collect(),
             None => self.console.engine_lines(),
         };
         Facts {
@@ -151,7 +148,7 @@ impl App {
                 head(ui, "Sent with your report");
                 small(
                     ui,
-                    "Details of your computer, the workflow's node types and the engine's recent messages, to help us find the cause. Your pictures, prompts and model file names are left out.",
+                    "Details of your computer, the workflow's node types and the engine's recent messages, to help us find the cause. Your images, prompts and model file names are left out.",
                     theme::text_body(),
                 );
                 ui.add_space(6.0);

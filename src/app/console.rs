@@ -93,7 +93,7 @@ impl Failure {
             reason: if damaged {
                 "This Pixelago workflow is damaged and can't be read. The console says where."
             } else {
-                "This isn't a Pixelago workflow. Pixelago opens workflows and pictures it saved."
+                "This isn't a Pixelago workflow. Pixelago opens workflows and images it saved."
             }
             .into(),
             error: error.to_string(),
@@ -119,6 +119,11 @@ impl Default for Console {
             errors_only: false,
         }
     }
+}
+
+/// An engine line as shown: without the program's name, which its log puts before each.
+pub(super) fn bare(line: &str) -> &str {
+    line.strip_prefix("pixelago-server: ").unwrap_or(line)
 }
 
 /// Whether an engine line reports something gone wrong: the engine marks its error lines (protocol 21), so its words
@@ -185,6 +190,7 @@ impl Console {
     /// Lines the engine sent over the connection (protocol 10). After a reconnect the engine sends its last lines
     /// again: those up to the last one already shown are skipped.
     pub fn engine_sent(&mut self, lines: &[String]) {
+        let lines: Vec<&str> = lines.iter().map(|l| bare(l)).collect();
         let last = self
             .lines
             .iter()
@@ -242,8 +248,7 @@ impl Console {
             if line.is_empty() {
                 continue;
             }
-            let text = line.strip_prefix("pixelago-server: ").unwrap_or(line);
-            self.push(From::Engine, text, is_error(line));
+            self.push(From::Engine, bare(line), is_error(line));
         }
     }
 
@@ -587,10 +592,13 @@ mod tests {
                 (true, l("job 1: done in 2.00 s")),
                 (false, l("Done in 2.10 s.")),
                 (true, l("job 2: started")),
-                (true, l("pixelago-server: error: job 2: failed: out of memory")),
+                (true, l("error: job 2: failed: out of memory")),
             ]
         );
         assert!(c.lines.back().unwrap().error, "a failure is marked an error");
+        // (sent again as it was: known, though shown without the program's name)
+        c.engine_sent(&[l("pixelago-server: error: job 2: failed: out of memory")]);
+        assert_eq!(c.lines.len(), 5);
         // (by the engine's mark, not by its words: a line that only says "failed" or "error" is no error)
         c.engine_sent(&[l("pixelago-server: job 3: 0 errors, nothing failed")]);
         assert!(!c.lines.back().unwrap().error);

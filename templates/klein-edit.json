@@ -3,8 +3,8 @@
     "name": "Edit an image",
     "family": "FLUX.2 Klein",
     "task": "edit",
-    "about": "Say what to change in your picture; the rest stays. Finer than the 4B model.",
-    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the picture on Load image.",
+    "about": "Say what to change in your image; the rest stays. Finer than the 4B model.",
+    "details": "FLUX.2 Klein 9B, distilled, four steps. Choose the image on Load image.",
     "added": 1795552363
   },
   "nodes": [

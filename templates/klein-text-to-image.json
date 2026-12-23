@@ -3,7 +3,7 @@
     "name": "Text to image",
     "family": "FLUX.2 Klein",
     "task": "create",
-    "about": "A picture from a prompt in a few steps, finer than the 4B model.",
+    "about": "An image from a prompt in a few steps, finer than the 4B model.",
     "details": "FLUX.2 Klein 9B, distilled, four steps. No negative prompt.",
     "added": 1795552363
   },

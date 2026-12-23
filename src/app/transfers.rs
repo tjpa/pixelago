@@ -126,7 +126,7 @@ impl App {
         } else if root == MODELS && to.is_empty() {
             Some("Models go into one of the model folders.".to_string())
         } else if root == INPUT && pixelago_protocol::file_kind(name).is_none() {
-            Some(format!("{name} is not a picture, a sound or a video."))
+            Some(format!("{name} is not an image, a sound or a video."))
         } else {
             let path = join(to, name);
             let there = self

@@ -129,11 +129,11 @@ impl App {
         self.gpu.restore_at = (!again).then_some(now + RESTORE_AFTER);
         let oom = errors.iter().any(|e| e.0);
         let mut msg = if oom {
-            "The graphics card ran out of memory (the engine may be holding most of it). Pixelago freed its pictures \
+            "The graphics card ran out of memory (the engine may be holding most of it). Pixelago freed its images \
              to keep going."
                 .to_string()
         } else {
-            "A graphics error (see the console). Pixelago freed its pictures to keep going.".to_string()
+            "A graphics error (see the console). Pixelago freed its images to keep going.".to_string()
         };
         if again {
             msg.push_str(" It happened again, so open images stay closed: open them again from the Gallery.");

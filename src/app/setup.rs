@@ -26,7 +26,7 @@ impl App {
         let mut close = false;
         ui.label(
             RichText::new(
-                "Models are the large files that make the pictures, often 10 to 50 GB for each kind. Pixelago downloads \
+                "Models are the large files that make the images, often 10 to 50 GB for each kind. Pixelago downloads \
                  the ones you need when you first use them.",
             )
             .color(theme::text_body()),

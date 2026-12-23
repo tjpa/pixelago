@@ -544,7 +544,7 @@ impl App {
             menu(ui, label("Engine"), |ui| {
                 // (while a dropped connection is tried again, either)
                 let link = self.link();
-                if matches!(link, Link::Off | Link::Reconnecting) && item(ui, "Connect", "", true) {
+                if matches!(link, Link::Off | Link::Reconnecting | Link::Silent) && item(ui, "Connect", "", true) {
                     self.connect_now(ctx);
                 }
                 if link != Link::Off && item(ui, "Disconnect", "", true) {

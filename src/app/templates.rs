@@ -349,7 +349,7 @@ impl App {
     /// The templates the window shows, in its order: Pixelago's and the person's own together (only their own with
     /// Custom), as searched, filtered and sorted.
     fn templates_shown(&mut self) -> Vec<Template> {
-        let q = self.tpl.query.to_lowercase();
+        let q = squashed(&self.tpl.query);
         let (family, task) = (self.tpl.family.clone(), self.tpl.task);
         let only = self.shell.settings.templates_installed && self.connected;
         let custom = self.shell.settings.templates_custom;
@@ -361,11 +361,7 @@ impl App {
         };
         let mut v: Vec<(usize, Template)> = Vec::new();
         for (k, t) in list.into_iter().enumerate() {
-            let hit = q.is_empty()
-                || [&t.title(), &t.about, &t.details]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&q));
-            if hit
+            if found(&q, &format!("{} {} {}", t.title(), t.about, t.details))
                 && task.is_none_or(|k| t.task == k)
                 && (family.is_empty() || t.family == family)
                 && (!only || self.installed(&t))
@@ -381,6 +377,8 @@ impl App {
             // the person's own (the newest first), then Pixelago's as it lists them
             _ => v.sort_by_key(|(k, t)| (!t.own, std::cmp::Reverse(if t.own { t.added } else { 0 }), *k)),
         }
+        // (searched: those whose title has the words before those that only mention them)
+        v.sort_by_key(|(_, t)| !found(&q, &t.title()));
         v.into_iter().map(|(_, t)| t).collect()
     }
 
@@ -847,7 +845,7 @@ impl App {
                 .show(ctx, |ui| {
                     ui.label(
                         RichText::new(format!(
-                            "“{name}” and its picture go for good. Workflows opened from it are not changed."
+                            "“{name}” and its image go for good. Workflows opened from it are not changed."
                         ))
                         .color(theme::text_body()),
                     );
@@ -934,9 +932,9 @@ impl App {
                 small(
                     ui,
                     if d.thumb.is_some() {
-                        "Its picture is the image in the Image tab."
+                        "It uses the image in the Image tab."
                     } else {
-                        "There is no image in the Image tab: it is kept without a picture (run it first to have one)."
+                        "There is no image in the Image tab: the template is kept without one (run it first to have one)."
                     },
                     theme::muted(),
                 );
@@ -987,6 +985,29 @@ impl App {
             self.tpl.save = None;
         }
     }
+}
+
+/// The words of `text` as a search compares them: in small letters, without punctuation ("FLUX.2 Klein": flux2, klein).
+fn squashed(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        })
+        .filter(|w: &String| !w.is_empty())
+        .collect()
+}
+
+/// Whether `text` has every word of the search `q` (`squashed`), in any order. A word may be part of one ("paint" in
+/// "Inpaint"), or several run together ("seedvr27b" for "SeedVR2 7B").
+fn found(q: &[String], text: &str) -> bool {
+    let words = squashed(text);
+    q.iter().all(|q| {
+        words.iter().any(|w| w.contains(q.as_str()))
+            || (0..words.len()).any(|i| words[i..].concat().starts_with(q.as_str()))
+    })
 }
 
 #[cfg(test)]
@@ -1041,6 +1062,45 @@ mod tests {
             let shown = a.templates_shown();
             assert!(!shown.is_empty() && shown.iter().all(|t| t.task == task));
         }
+    }
+
+    /// Words are found in any order and however they are punctuated, those in a title first.
+    #[test]
+    fn the_search_finds_words_in_any_order_and_without_their_punctuation() {
+        let mut a = app();
+        let mut search = |q: &str| -> Vec<String> {
+            a.tpl.query = q.into();
+            a.templates_shown().iter().map(|t| t.title()).collect()
+        };
+        let qwen = search("Qwen-Image");
+        assert!(
+            qwen.len() >= 5 && qwen[..5].iter().all(|t| t.starts_with("Qwen-Image")),
+            "{qwen:?}"
+        );
+        for q in [
+            "qwen image",
+            "image qwen",
+            "  QWEN  image ",
+            "qwenimage",
+            "qwen image 2.1",
+        ] {
+            let got = search(q);
+            assert_eq!(got[..5], qwen[..5], "{q}");
+        }
+        for (q, title) in [
+            ("flux2 inpaint", "FLUX.2 Klein · Inpaint"),
+            ("flux 2 klein", "FLUX.2 Klein · Inpaint"),
+            ("paint klein", "FLUX.2 Klein · Inpaint"),
+            ("zimage", "Z-Image · Text to image"),
+            ("z image", "Z-Image · Text to image"),
+            ("text z-image", "Z-Image · Text to image"),
+            ("seedvr27b", "SeedVR2 · Upscale an image"),
+        ] {
+            assert!(search(q).iter().any(|t| t == title), "{q}");
+        }
+        assert!(search("qwen seedvr2").is_empty());
+        let all = search("");
+        assert_eq!(search(" - "), all, "punctuation alone looks for nothing");
     }
 
     /// A card is one size whichever others are shown: its text, at its longest, fits the height every card has.
