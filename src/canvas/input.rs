@@ -508,7 +508,7 @@ impl Canvas {
                         && self
                             .pictures
                             .get(&id)
-                            .is_some_and(|pic| super::node::picture_rect(nr, &lay, self.zoom, pic.size).contains(p))
+                            .is_some_and(|pic| super::node::picture_rect(nr, &lay, self.zoom, pic).contains(p))
                     {
                         sh.view = Some(id);
                     }

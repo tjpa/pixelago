@@ -62,6 +62,9 @@ To get a different picture each time, set the seed to change after each run.
 
 - **See an image at full size:** double-click it on its node, or point at it and press the arrows icon. Scroll to zoom,
   drag to move, and press **Esc** to close. The left and right arrow keys go through your recent images.
+- **See an image's size:** it is under the image on **Load image**, **Save image** and **Compare images**.
+- **Compare two images:** add a **Compare images** node, wire an image to each input and run. Move the pointer over the
+  result to slide between them, or double-click it to compare them at full size. It saves nothing.
 - **Save an image:** point at it on its node and press the download icon. It goes to your Downloads folder, unless you
   choose another in Preferences.
 - **Get a workflow back from a picture:** drop the picture on the canvas, or press **Open its workflow** in the Image

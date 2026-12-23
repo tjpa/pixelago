@@ -356,6 +356,66 @@ enum Hit {
 pub struct Picture {
     pub tex: TextureId,
     pub size: Vec2,
+    /// the size in pixels of the image it is a small copy of, said under it (none for a preview)
+    pub full: Option<[u32; 2]>,
+}
+
+/// The room for an image's size under it, at zoom 1.
+const CAPTION_H: f32 = 16.0;
+
+impl Picture {
+    fn caption(&self) -> f32 {
+        if self.full.is_some() { CAPTION_H } else { 0.0 }
+    }
+}
+
+/// The second of a Compare images node's two pictures (the first is the node's own), and where the line between them
+/// is, as a part of the picture's width: the first shows left of it, the second right of it.
+#[derive(Clone, Copy)]
+pub struct Compared {
+    pub other: Picture,
+    pub split: f32,
+}
+
+/// Where a picture `other` large is drawn over one of `size` drawn in `at`: over all of it where their shapes are the
+/// same (within 3 %: a model's sizes are rounded), else whole inside it.
+pub fn over(at: Rect, size: Vec2, other: Vec2) -> Rect {
+    let shape = |s: Vec2| s.x.max(1.0) / s.y.max(1.0);
+    if (shape(other) / shape(size) - 1.0).abs() < 0.03 {
+        return at;
+    }
+    let s = (at.width() / other.x.max(1.0)).min(at.height() / other.y.max(1.0));
+    Rect::from_center_size(at.center(), other * s)
+}
+
+/// The line between two compared pictures at `x`, down `at`, and which is which at the bottom on either side of it.
+pub fn compare_line(p: &egui::Painter, at: Rect, x: f32, z: f32) {
+    p.vline(x, at.y_range(), Stroke::new(3.0, Color32::from_black_alpha(120)));
+    p.vline(x, at.y_range(), Stroke::new(1.0, Color32::WHITE));
+    let side = 16.0 * z;
+    for (name, c, fits) in [
+        (
+            "A",
+            at.left_bottom() + vec2(1.0, -1.0) * (side / 2.0 + 5.0 * z),
+            x - at.left(),
+        ),
+        (
+            "B",
+            at.right_bottom() - Vec2::splat(side / 2.0 + 5.0 * z),
+            at.right() - x,
+        ),
+    ] {
+        // (gone once the line reaches it: that picture no longer shows there)
+        if fits > side + 10.0 * z && z > 0.4 {
+            p.rect_filled(
+                Rect::from_center_size(c, Vec2::splat(side)),
+                3.0 * z,
+                Color32::from_black_alpha(160),
+            );
+            let font = egui::FontId::proportional(11.0 * z);
+            p.text(c, egui::Align2::CENTER_CENTER, name, font, Color32::WHITE);
+        }
+    }
 }
 
 /// What a node's picture offers under the pointer: to view it at full size (whether it can be now), and, for one a run
@@ -565,6 +625,8 @@ pub struct Canvas {
     /// a running sampler's step and steps
     pub progress: HashMap<u32, (u32, u32)>,
     pub pictures: HashMap<u32, Picture>,
+    /// the second picture on each Compare images node
+    pub compares: HashMap<u32, Compared>,
     /// what those that are files offer (a sampler's preview is none)
     pub views: HashMap<u32, View>,
     /// The text a node shows (Show text's, from the engine's Text message), under its rows as a picture would be.
@@ -956,7 +1018,7 @@ pub fn layout_of(n: &ENode, t: Option<&NodeTypeSpec>, pic: Option<&Picture>, sho
     }
     let rows = l.height;
     // the picture as wide as the node, no taller than 1.5 times that
-    let fit = |p: &Picture| (w - 16.0) * (p.size.y / p.size.x.max(1.0)).min(1.5) + 8.0;
+    let fit = |p: &Picture| (w - 16.0) * (p.size.y / p.size.x.max(1.0)).min(1.5) + 8.0 + p.caption();
     let Some(size) = n.size else {
         l.picture = pic.map_or(shown.unwrap_or(0.0), fit);
         l.height = rows + l.picture;
@@ -995,6 +1057,7 @@ impl Default for Canvas {
             cached: Default::default(),
             progress: HashMap::new(),
             pictures: HashMap::new(),
+            compares: HashMap::new(),
             views: HashMap::new(),
             texts: HashMap::new(),
             notices: HashMap::new(),
@@ -1688,6 +1751,9 @@ impl Canvas {
 
         let rects = self.rects(rect, g, cat);
         self.resize_cursor(ui, &resp, rect, g, cat, pointer, on_top);
+        if on_top && let Some(p) = pointer {
+            self.compare_follow(rect, g, cat, &rects, p);
+        }
         self.draw_backdrop(ui, rect, g, &rects, pointer, sh);
         changed |= self.notes_ui(ui, rect, g, &rects);
         changed |= self.draw_nodes(ui, rect, g, &rects, sh);
@@ -1703,6 +1769,35 @@ impl Canvas {
         }
         self.space_drag(ui, &resp, rect);
         changed
+    }
+
+    /// The line between a node's two compared pictures goes where the pointer is over them, and stays there after.
+    fn compare_follow(
+        &mut self,
+        rect: Rect,
+        g: &EGraph,
+        cat: &Catalog,
+        rects: &HashMap<u32, (Rect, Option<&NodeTypeSpec>, NodeLayout)>,
+        p: Pos2,
+    ) {
+        if self.compares.is_empty() || !matches!(self.drag, Drag::None) || !rect.contains(p) {
+            return;
+        }
+        let Hit::Node(id) = self.hit(rect, g, cat, p) else {
+            return;
+        };
+        if g.node(id).is_none_or(|n| n.collapsed) {
+            return;
+        }
+        let (Some((nr, _, lay)), Some(pic)) = (rects.get(&id), self.pictures.get(&id)) else {
+            return;
+        };
+        let at = node::picture_rect(*nr, lay, self.zoom, pic);
+        if at.contains(p)
+            && let Some(c) = self.compares.get_mut(&id)
+        {
+            c.split = (p.x - at.left()) / at.width();
+        }
     }
 
     /// With Space held, a cover over the whole canvas (above its nodes' fields, groups, notes and controls) takes
@@ -2601,7 +2696,7 @@ impl Canvas {
         let (Some(p), Some(v)) = (self.pictures.get(&n.id), self.views.get(&n.id)) else {
             return;
         };
-        let at = node::picture_rect(nr, lay, self.zoom, p.size);
+        let at = node::picture_rect(nr, lay, self.zoom, p);
         let count = 1 + v.download as usize;
         let all = Rect::from_min_size(
             at.right_top() + vec2(-6.0 - SIDE * count as f32, 6.0),
@@ -3718,6 +3813,17 @@ mod tests {
         }
     }
 
+    /// Two compared pictures line up where their shapes agree (a model's sizes are rounded); one of another shape is
+    /// whole, not stretched.
+    #[test]
+    fn compared_pictures_line_up() {
+        let at = Rect::from_min_size(pos2(10.0, 10.0), vec2(200.0, 100.0));
+        assert_eq!(over(at, vec2(200.0, 100.0), vec2(800.0, 400.0)), at);
+        assert_eq!(over(at, vec2(300.0, 150.0), vec2(1216.0, 600.0)), at);
+        let square = Rect::from_center_size(at.center(), vec2(100.0, 100.0));
+        assert_eq!(over(at, vec2(200.0, 100.0), vec2(50.0, 50.0)), square);
+    }
+
     /// A node that lacks its picture has a box with a button for one, gone once a picture is named or the node folded.
     #[test]
     fn a_node_without_its_picture_has_a_box_to_choose_one() {
@@ -3851,6 +3957,7 @@ mod tests {
         let pic = Picture {
             tex: TextureId::Managed(0),
             size: vec2(100.0, 100.0),
+            full: None,
         };
         let l = layout_of(&big, Some(&t(false)), Some(&pic), None);
         let rows = node_layout(Some(&t(false))).height;
@@ -3874,6 +3981,16 @@ mod tests {
         let l = layout_of(&short, Some(&t(false)), Some(&pic), None);
         assert_eq!(l.picture, (400.0 - 16.0) + 8.0, "a square picture, the node's width");
         assert_eq!(l.height, rows + l.picture);
+        // an image whose size is known: room for it under the picture, which is as large as without
+        let sized = Picture {
+            full: Some([1024, 1024]),
+            ..pic
+        };
+        let c = layout_of(&short, Some(&t(false)), Some(&sized), None);
+        assert_eq!(c.picture, l.picture + CAPTION_H);
+        let at =
+            |l: &NodeLayout, p| node::picture_rect(Rect::from_min_size(Pos2::ZERO, vec2(l.width, l.height)), l, 1.0, p);
+        assert_eq!(at(&c, &sized), at(&l, &pic));
         assert_eq!(
             l.values,
             node_layout(Some(&t(false))).values,

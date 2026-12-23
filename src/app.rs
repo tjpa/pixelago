@@ -526,8 +526,9 @@ impl App {
         at
     }
 
-    /// Shows an RGBA picture on a node (and keeps its texture).
-    fn picture(&mut self, ctx: &egui::Context, node: u32, size: [usize; 2], rgba: &[u8]) {
+    /// Shows an RGBA picture on a node (and keeps its texture). `full`: the size of the image it is, said under it
+    /// (none for a preview).
+    fn picture(&mut self, ctx: &egui::Context, node: u32, size: [usize; 2], rgba: &[u8], full: Option<[u32; 2]>) {
         let img = texture_image(ctx, size, rgba);
         let tab = self.tab_mut();
         match tab.textures.get_mut(&node) {
@@ -543,6 +544,7 @@ impl App {
             Picture {
                 tex,
                 size: vec2(size[0] as f32, size[1] as f32),
+                full,
             },
         );
     }
@@ -729,7 +731,7 @@ impl App {
         rgba: &[u8],
     ) {
         if tab == self.here() {
-            self.picture(ctx, node, size, rgba);
+            self.picture(ctx, node, size, rgba, Some([size[0] as u32, size[1] as u32]));
         }
         self.upload_count += 1;
         let key = format!("{name}#{}", self.upload_count);

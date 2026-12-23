@@ -1935,8 +1935,10 @@ impl App {
             }
             INPUT | OUTPUT => {
                 let kind = pixelago_protocol::file_kind(path).unwrap_or("file");
+                let size = self.gallery.sizes.get(&(cx.root.clone(), path.clone()));
+                let size = size.map_or(String::new(), |s| format!(" · {}", crate::words::pixels(*s)));
                 Some(format!(
-                    "{path}\n{kind} · {} · {}",
+                    "{path}\n{kind}{size} · {} · {}",
                     bytes(e.size),
                     super::queue::ago(e.modified, super::queue::unix_ms())
                 ))

@@ -666,6 +666,7 @@ impl Canvas {
             ref painter,
             z,
             text,
+            ref figures,
             nr,
             collapsed,
             ..
@@ -701,14 +702,39 @@ impl Canvas {
             }
         }
         if let Some(p) = self.pictures.get(&n.id).filter(|_| !collapsed) {
-            let ir = picture_rect(nr, lay, z, p.size);
-            painter.image(
-                p.tex,
-                ir,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
+            let ir = picture_rect(nr, lay, z, p);
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            if let Some(c) = self.compares.get(&n.id) {
+                let x = ir.left() + ir.width() * c.split;
+                let clip = painter.clip_rect();
+                painter
+                    .with_clip_rect(clip.with_max_x(clip.max.x.min(x)))
+                    .image(p.tex, ir, uv, Color32::WHITE);
+                let right = painter.with_clip_rect(clip.with_min_x(clip.min.x.max(x)));
+                right.image(c.other.tex, super::over(ir, p.size, c.other.size), uv, Color32::WHITE);
+                super::compare_line(painter, ir, x, z);
+            } else {
+                painter.image(p.tex, ir, uv, Color32::WHITE);
+            }
             painter.rect_stroke(ir, 0.0, Stroke::new(1.0, theme::hair()), StrokeKind::Outside);
+            // the image's size under it; two compared, each under its side
+            if let Some(full) = p.full.filter(|_| text) {
+                let said = crate::words::pixels(full);
+                let y = ir.max.y + 10.0 * z;
+                let say = |at, align, said| painter.text(at, align, said, figures.clone(), theme::muted());
+                match self.compares.get(&n.id).map(|c| c.other.full) {
+                    Some(b) => {
+                        say(pos2(ir.min.x, y), Align2::LEFT_CENTER, format!("A {said}"));
+                        if let Some(b) = b {
+                            let b = format!("B {}", crate::words::pixels(b));
+                            say(pos2(ir.max.x, y), Align2::RIGHT_CENTER, b);
+                        }
+                    }
+                    None => {
+                        say(pos2(ir.center().x, y), Align2::CENTER_CENTER, said);
+                    }
+                }
+            }
         }
     }
 
@@ -823,11 +849,13 @@ pub(super) fn shown_rect(nr: Rect, lay: &NodeLayout, z: f32) -> Rect {
     )
 }
 
-/// Where a node's picture (`size` large) is drawn: fitted in the box under its rows, its aspect kept.
-pub(super) fn picture_rect(nr: Rect, lay: &NodeLayout, z: f32, size: egui::Vec2) -> Rect {
+/// Where a node's picture is drawn: fitted in the box under its rows (the line for its size left under it), its aspect
+/// kept.
+pub(super) fn picture_rect(nr: Rect, lay: &NodeLayout, z: f32, p: &super::Picture) -> Rect {
+    let size = p.size;
     let pr = Rect::from_min_size(
         pos2(nr.min.x + 8.0 * z, nr.min.y + (lay.height - lay.picture) * z + 4.0 * z),
-        vec2(nr.width() - 16.0 * z, lay.picture * z - 8.0 * z),
+        vec2(nr.width() - 16.0 * z, (lay.picture - 8.0 - p.caption()) * z),
     );
     let s = (pr.width() / size.x).min(pr.height() / size.y);
     Rect::from_center_size(pr.center(), size * s)

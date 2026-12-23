@@ -80,6 +80,9 @@ impl App {
         t.node_pic.clear();
         t.node_pic_tex.clear();
         t.node_files.clear();
+        t.compared.clear();
+        t.compared_tex.clear();
+        t.canvas.compares.clear();
         if fit {
             self.tab_mut().canvas.fit_later();
         }

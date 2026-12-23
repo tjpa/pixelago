@@ -1217,6 +1217,7 @@ mod tests {
             Some(&crate::canvas::Picture {
                 tex: egui::TextureId::default(),
                 size: vec2(100.0, 150.0),
+                full: Some([1000, 1500]),
             }),
             None,
         )

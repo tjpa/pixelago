@@ -8,6 +8,15 @@ use crate::canvas::NodeStatus;
 use crate::conn::Incoming;
 use crate::editor::{catalog_map, stress};
 
+/// A picture's small copy for its node (at most 512 pixels a side: the canvas draws it small): its size and RGBA.
+fn small_copy(rgba: &image::RgbaImage) -> ([usize; 2], Vec<u8>) {
+    let (w, h) = rgba.dimensions();
+    let s = (512.0 / w.max(h) as f32).min(1.0);
+    let side = |n: u32| ((n as f32 * s) as u32).max(1);
+    let small = image::imageops::thumbnail(rgba, side(w), side(h));
+    ([small.width() as usize, small.height() as usize], small.into_raw())
+}
+
 impl App {
     /// One message from the engine; answers whether the connection ended.
     pub(super) fn handle_one(&mut self, ctx: &egui::Context, now: f64, inc: Incoming) -> bool {
@@ -48,13 +57,30 @@ impl App {
                 }
                 self.set_status(&e, true);
             }
-            Incoming::ImageData { folder, name, max, png } => self.on_image_data(ctx, folder, name, max, png),
+            Incoming::ImageData {
+                folder,
+                name,
+                max,
+                full,
+                png,
+            } => {
+                if let Some(full) = full {
+                    self.gallery.sizes.insert((folder.clone(), name.clone()), full);
+                }
+                self.on_image_data(ctx, folder, name, max, png)
+            }
             Incoming::Preview { node, w, h, rgb, .. } => {
                 // (a sampler's preview is RGB: opaque)
                 let rgba: Vec<u8> = rgb.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-                self.picture(ctx, node, [w as usize, h as usize], &rgba);
+                self.picture(ctx, node, [w as usize, h as usize], &rgba, None);
             }
-            Incoming::Image { node, path, png } => self.on_image(ctx, node, path, png),
+            Incoming::Image {
+                node,
+                input: Some(input),
+                png,
+                ..
+            } => self.on_compared(ctx, node, input == "image_b", png),
+            Incoming::Image { node, path, png, .. } => self.on_image(ctx, node, path, png),
             Incoming::FileData {
                 root,
                 path,
@@ -89,14 +115,9 @@ impl App {
                 self.tab_mut().image = Some((tex, size, path));
                 self.tab_mut().image_png = Some((file, png));
                 // a thumbnail on the node (a small copy: the canvas draws it small)
-                let s = (512.0 / size[0].max(size[1]) as f32).min(1.0);
-                let small = image::imageops::thumbnail(&rgb, (size[0] as f32 * s) as u32, (size[1] as f32 * s) as u32);
-                self.picture(
-                    ctx,
-                    node,
-                    [small.width() as usize, small.height() as usize],
-                    small.as_raw(),
-                );
+                let full = Some(rgb.dimensions().into());
+                let (size, small) = small_copy(&rgb);
+                self.picture(ctx, node, size, &small, full);
                 // the sampler's preview has done its job: the image takes its place (from Properties; the Queue,
                 // Gallery and JSON tabs are left as they are; not for a tab not shown)
                 if self.right_tab == Tab::Node && !self.wfs.lent() {
@@ -105,6 +126,36 @@ impl App {
             }
             None => self.set_status("Cannot decode the image.", true),
         }
+    }
+
+    /// One of a Compare images node's two images (`b`: the second): small on the node, its file kept for the viewer.
+    fn on_compared(&mut self, ctx: &egui::Context, node: u32, b: bool, png: Vec<u8>) {
+        let Some(img) = crate::picture::decode(&png) else {
+            self.set_status("Cannot decode the image.", true);
+            return;
+        };
+        let rgba = img.to_rgba8();
+        let full = Some(rgba.dimensions().into());
+        let (size, small) = small_copy(&rgba);
+        if b {
+            let img = super::texture_image(ctx, size, &small);
+            let tex = ctx.load_texture(format!("compared {node}"), img, TextureOptions::LINEAR);
+            let tab = self.tab_mut();
+            let other = crate::canvas::Picture {
+                tex: tex.id(),
+                size: egui::vec2(size[0] as f32, size[1] as f32),
+                full,
+            };
+            // (the line stays where it was left)
+            let split = tab.canvas.compares.get(&node).map_or(0.5, |c| c.split);
+            tab.canvas
+                .compares
+                .insert(node, crate::canvas::Compared { other, split });
+            tab.compared_tex.insert(node, tex);
+        } else {
+            self.picture(ctx, node, size, &small, full);
+        }
+        self.tab_mut().compared.entry(node).or_default()[b as usize] = Some(std::sync::Arc::new(png));
     }
 
     /// A server message, and the number of the message it answers, if any; answers whether the connection ended.

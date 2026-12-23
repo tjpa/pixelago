@@ -164,6 +164,9 @@ impl App {
             tab.canvas.pictures.clear();
             tab.node_pic.clear();
             tab.node_pic_tex.clear();
+            tab.compared.clear();
+            tab.compared_tex.clear();
+            tab.canvas.compares.clear();
             if restore && tab.image_png.is_some() {
                 if let Some((tex, ..)) = &mut tab.image {
                     tex.set(blank(), TextureOptions::LINEAR);

@@ -216,6 +216,14 @@ fn mode_switches(ui: &mut egui::Ui, n: &mut ENode) -> bool {
     changed
 }
 
+/// An image's size, under it.
+fn size_line(ui: &mut egui::Ui, full: Option<[u32; 2]>) {
+    if let Some(full) = full {
+        let text = egui::RichText::new(crate::words::pixels(full));
+        ui.label(text.font(theme::mono(11.0)).color(theme::muted()));
+    }
+}
+
 /// The picture on the node (a running sampler's preview, with its step), under its inputs.
 fn node_picture(ui: &mut egui::Ui, canvas: &Canvas, id: u32) {
     if let Some(p) = canvas.pictures.get(&id) {
@@ -223,12 +231,20 @@ fn node_picture(ui: &mut egui::Ui, canvas: &Canvas, id: u32) {
             Some((a, b)) if canvas.status.get(&id) == Some(&NodeStatus::Running) => {
                 format!("Preview · step {a} of {b}")
             }
+            _ if canvas.compares.contains_key(&id) => "Image A".to_string(),
             _ => "Image".to_string(),
         };
         theme::section(ui, &title);
         let w = ui.available_width();
         let s = (w / p.size.x).min(1.0);
         ui.add(egui::Image::new((p.tex, p.size * s)).corner_radius(6));
+        size_line(ui, p.full);
+        if let Some(c) = canvas.compares.get(&id) {
+            theme::section(ui, "Image B");
+            let s = (w / c.other.size.x).min(1.0);
+            ui.add(egui::Image::new((c.other.tex, c.other.size * s)).corner_radius(6));
+            size_line(ui, c.other.full);
+        }
     }
 }
 

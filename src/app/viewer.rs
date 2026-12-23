@@ -1,7 +1,8 @@
 //! The image viewer: a picture at full size over the whole window. Opened from a node's picture (its View button, or a
 //! double-click), the Image tab, and the Inputs and Outputs browsers. It fits the window at first; scrolling zooms at
 //! the pointer, a drag moves it, a double-click goes between fitted and 100 % (an image's pixel a screen's); the
-//! arrow keys go through the recent runs' images; Esc, or a click beside the picture, closes it.
+//! arrow keys go through the recent runs' images. A Compare images node's two are shown together, one over the other,
+//! with a line between them to drag; they zoom and move as one. Esc, or a click beside the picture, closes it.
 
 use std::sync::Arc;
 
@@ -38,11 +39,21 @@ pub(super) struct Viewer {
     bytes: Option<Arc<Vec<u8>>>,
     /// the picture (the one before it, while the next is on its way)
     pic: Option<Pic>,
+    /// the other of two compared
+    other: Option<Other>,
     /// screen pixels an image's pixel (none: fitted), and the picture's centre's offset from the view's
     zoom: Option<f32>,
     pan: Vec2,
     /// the status line as it was when the viewer opened (it covers it: what is said since shows here)
     status: String,
+}
+
+/// The smaller of two compared pictures (the larger is `pic`, whose pixels the zoom counts): whether it is A, shown
+/// left of the line, and where the line is, as a part of the width of what is seen of them.
+struct Other {
+    pic: Pic,
+    is_a: bool,
+    split: f32,
 }
 
 /// What was asked for.
@@ -89,19 +100,76 @@ fn name_of(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
-impl Viewer {
-    fn set(&mut self, bytes: Arc<Vec<u8>>) -> bool {
-        let Some(img) = crate::picture::decode(&bytes) else {
-            return false;
-        };
-        let rgba = img.to_rgba8();
-        self.pic = Some(Pic {
+impl Pic {
+    fn read(bytes: &[u8]) -> Option<Pic> {
+        let rgba = crate::picture::decode(bytes)?.to_rgba8();
+        Some(Pic {
             size: [rgba.width() as usize, rgba.height() as usize],
             clear: rgba.pixels().any(|p| p.0[3] < 255),
             rgba: rgba.into_raw(),
             tex: None,
-        });
+        })
+    }
+
+    fn size(&self) -> Vec2 {
+        vec2(self.size[0] as f32, self.size[1] as f32)
+    }
+
+    /// Draws it in `at`, with the texture that suits its size there; `smooth`: never with its pixels as squares.
+    fn paint(&mut self, p: &egui::Painter, at: Rect, smooth: bool) {
+        let ctx = p.ctx();
+        let zoom = at.width() * ctx.pixels_per_point() / self.size[0].max(1) as f32;
+        let side = self.size[0].max(self.size[1]);
+        let (shrunk, squares) = how(zoom, side, ctx.input(|i| i.max_texture_side));
+        let how = (shrunk, squares && !smooth);
+        if self.tex.as_ref().is_none_or(|(h, _)| *h != how) {
+            let (size, rgba) = super::shrink(self.size, &self.rgba, how.0);
+            let options = if how.1 {
+                TextureOptions::NEAREST
+            } else {
+                TextureOptions::LINEAR
+            };
+            let img = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
+            self.tex = Some((how, ctx.load_texture("image viewer", img, options)));
+        }
+        if let Some((_, tex)) = &self.tex {
+            // (its squares only where it is in view, however large it is, on whole screen pixels, so that they end
+            // where the picture does)
+            let at = at.round_to_pixels(ctx.pixels_per_point());
+            if self.clear {
+                super::right_sidebar::checkerboard(p, at.intersect(p.clip_rect()));
+            }
+            let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+            p.image(tex.id(), at, uv, Color32::WHITE);
+        }
+    }
+}
+
+impl Viewer {
+    /// Shows one picture.
+    fn set(&mut self, bytes: Arc<Vec<u8>>) -> bool {
+        let Some(pic) = Pic::read(&bytes) else {
+            return false;
+        };
+        (self.pic, self.other) = (Some(pic), None);
         self.bytes = Some(bytes);
+        (self.zoom, self.pan) = (None, Vec2::ZERO);
+        true
+    }
+
+    /// Shows two pictures compared.
+    fn set_both(&mut self, a: &[u8], b: &[u8]) -> bool {
+        let (Some(a), Some(b)) = (Pic::read(a), Pic::read(b)) else {
+            return false;
+        };
+        let is_a = a.size[0] * a.size[1] < b.size[0] * b.size[1];
+        let (small, large) = if is_a { (a, b) } else { (b, a) };
+        self.pic = Some(large);
+        self.other = Some(Other {
+            pic: small,
+            is_a,
+            split: 0.5,
+        });
         (self.zoom, self.pan) = (None, Vec2::ZERO);
         true
     }
@@ -109,8 +177,7 @@ impl Viewer {
     /// The picture's place in the window, after what the pointer did to it (`resp`: the whole window's).
     fn moved(&mut self, ui: &egui::Ui, resp: &egui::Response, view: Rect) -> Option<Rect> {
         let ppp = ui.ctx().pixels_per_point();
-        let [w, h] = self.pic.as_ref()?.size;
-        let size = vec2(w as f32, h as f32);
+        let size = self.pic.as_ref()?.size();
         let fit = fitted(size, view.size(), ppp);
         let mut z = self.zoom.unwrap_or(fit);
         // to zoom `to`, the pixel under `p` kept where it is
@@ -123,7 +190,11 @@ impl Viewer {
         if resp.dragged() {
             self.pan += resp.drag_delta();
         }
-        if let Some(p) = resp.hover_pos() {
+        // (over the line between two pictures too)
+        if resp.contains_pointer()
+            && let Some(p) = ui.input(|i| i.pointer.hover_pos())
+            && p.y > resp.rect.top() + BAR
+        {
             let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
             let f = pinch * (scroll / 400.0).exp();
             if f != 1.0 {
@@ -145,32 +216,50 @@ impl Viewer {
         Some(Rect::from_center_size(view.center() + self.pan, shown))
     }
 
-    fn paint(&mut self, ui: &egui::Ui, at: Rect) {
+    fn paint(&mut self, ui: &egui::Ui, at: Rect, view: Rect) {
         let Some(pic) = &mut self.pic else { return };
+        let p = ui.painter();
+        let Some(o) = &mut self.other else {
+            pic.paint(p, at, false);
+            return;
+        };
+        // the line, across what is seen of them; a drag on it moves it
+        let seen = at.intersect(view);
+        let x = |split: f32| seen.left() + seen.width() * split;
+        let grip = Rect::from_x_y_ranges(x(o.split)..=x(o.split), seen.y_range()).expand2(vec2(12.0, 0.0));
+        let line = ui.interact(grip, ui.id().with("viewer line"), Sense::click_and_drag());
+        if line.dragged()
+            && let Some(q) = line.interact_pointer_pos()
+        {
+            o.split = ((q.x - seen.left()) / seen.width().max(1.0)).clamp(0.0, 1.0);
+        }
+        let x = x(o.split).round_to_pixels(ui.ctx().pixels_per_point());
+        let clip = p.clip_rect();
+        let (left, right) = (
+            p.with_clip_rect(clip.with_max_x(x)),
+            p.with_clip_rect(clip.with_min_x(x)),
+        );
+        let place = crate::canvas::over(at, pic.size(), o.pic.size());
+        let (small, large) = if o.is_a { (left, right) } else { (right, left) };
+        // (the smaller is enlarged more: its pixels are squares only once the larger's are, so the two are seen alike)
         let zoom = at.width() * ui.ctx().pixels_per_point() / pic.size[0].max(1) as f32;
-        let side = pic.size[0].max(pic.size[1]);
-        let how = how(zoom, side, ui.input(|i| i.max_texture_side));
-        if pic.tex.as_ref().is_none_or(|(h, _)| *h != how) {
-            let (size, rgba) = super::shrink(pic.size, &pic.rgba, how.0);
-            let options = if how.1 {
-                TextureOptions::NEAREST
-            } else {
-                TextureOptions::LINEAR
-            };
-            let img = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
-            pic.tex = Some((how, ui.ctx().load_texture("image viewer", img, options)));
-        }
-        if let Some((_, tex)) = &pic.tex {
-            let p = ui.painter();
-            // (its squares only where it is in view, however large it is)
-            // (on whole screen pixels, so that the squares end where the picture does)
-            let at = at.round_to_pixels(ui.ctx().pixels_per_point());
-            if pic.clear {
-                super::right_sidebar::checkerboard(p, at.intersect(p.clip_rect()));
-            }
-            let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
-            p.image(tex.id(), at, uv, Color32::WHITE);
-        }
+        pic.paint(&large, at, false);
+        o.pic.paint(&small, place, !how(zoom, 1, 1).1);
+        crate::canvas::compare_line(p, seen, x, 1.2);
+        let r = Rect::from_center_size(pos2(x, seen.center().y), vec2(10.0, 36.0));
+        let fill = if line.hovered() || line.dragged() {
+            theme::accent()
+        } else {
+            Color32::WHITE
+        };
+        p.rect(
+            r,
+            5.0,
+            fill,
+            egui::Stroke::new(1.0, Color32::from_black_alpha(160)),
+            egui::StrokeKind::Outside,
+        );
+        line.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
     }
 
     /// The name, size and zoom at the left, the buttons at the right.
@@ -186,10 +275,12 @@ impl Viewer {
                 asks.push(Ask::Close);
             }
             let (label, tip) = super::right_sidebar::save_words();
-            if ui
-                .add_enabled(self.bytes.is_some(), egui::Button::new(label))
-                .on_hover_text(tip)
-                .clicked()
+            // (two compared are no files of their own: each is saved where it was made)
+            if self.other.is_none()
+                && ui
+                    .add_enabled(self.bytes.is_some(), egui::Button::new(label))
+                    .on_hover_text(tip)
+                    .clicked()
             {
                 asks.push(Ask::Download);
             }
@@ -210,7 +301,18 @@ impl Viewer {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_space(6.0);
                 let mut said = name_of(&self.path).to_string();
-                if self.bytes.is_none() {
+                if let (Some(pic), Some(o), Some(at)) = (&self.pic, &self.other, at) {
+                    let (a, b) = if o.is_a { (&o.pic, pic) } else { (pic, &o.pic) };
+                    let z = at.width() * ui.ctx().pixels_per_point() / pic.size[0].max(1) as f32;
+                    said.push_str(&format!(
+                        "   A {} × {}   B {} × {}   {:.0}%",
+                        a.size[0],
+                        a.size[1],
+                        b.size[0],
+                        b.size[1],
+                        z * 100.0
+                    ));
+                } else if self.bytes.is_none() {
                     said.push_str("   Loading…");
                 } else if let (Some(pic), Some(at)) = (&self.pic, at) {
                     let z = at.width() * ui.ctx().pixels_per_point() / pic.size[0].max(1) as f32;
@@ -264,6 +366,7 @@ impl App {
             path: String::new(),
             bytes: None,
             pic: None,
+            other: None,
             zoom: None,
             pan: Vec2::ZERO,
             status,
@@ -295,6 +398,11 @@ impl App {
     pub(super) fn view_node(&mut self, id: u32) {
         if let Some((path, bytes)) = self.tab().node_files.get(&id).cloned() {
             self.view_bytes(&path, bytes);
+        } else if let Some([Some(a), Some(b)]) = self.tab().compared.get(&id).cloned() {
+            if !self.viewer_on("Compare images".into()).set_both(&a, &b) {
+                self.viewer = None;
+                self.set_status("Cannot decode the image.", true);
+            }
         } else if let Some(file) = self.tab().node_pic.get(&id).cloned() {
             self.view_file("input", &file);
         }
@@ -305,9 +413,12 @@ impl App {
         let connected = self.connected;
         let t = self.tab_mut();
         let saved = t.node_files.keys().map(|id| (*id, (true, true)));
+        let two = t.compared.iter().filter(|(_, c)| c.iter().all(Option::is_some));
+        let two = two.map(|(id, _)| (*id, (true, false)));
         let named = t.node_pic.keys().map(|id| (*id, (connected, false)));
         t.canvas.views = named
             .chain(saved)
+            .chain(two)
             .filter(|(id, _)| t.canvas.pictures.contains_key(id))
             .map(|(id, (view, download))| (id, crate::canvas::View { view, download }))
             .collect();
@@ -428,7 +539,7 @@ impl App {
                 let view = rect.with_min_y(rect.top() + BAR).shrink(MARGIN);
                 let at = v.moved(ui, &resp, view);
                 if let Some(at) = at {
-                    v.paint(ui, at);
+                    v.paint(ui, at, view);
                     let on = resp.hover_pos().is_some_and(|p| at.contains(p));
                     if on && (at.width() > view.width() + 0.5 || at.height() > view.height() + 0.5) {
                         ctx.set_cursor_icon(if resp.dragged() {
@@ -514,6 +625,52 @@ mod tests {
         assert_eq!(place("output/b_2.png", &names), Some(0));
         assert_eq!(place("output/ab_2.png", &names), None);
         assert_eq!(place("input/other.png", &names), None);
+    }
+
+    /// Compare images' two pictures: small on the node, and viewed together with the zoom counting the larger's pixels,
+    /// whichever that is, A staying left; nothing of them is offered to save.
+    #[test]
+    fn two_compared_pictures_are_viewed_together() {
+        use crate::app::{Test, shell::Shell};
+        let png = |w, h| {
+            let mut png = Vec::new();
+            image::RgbaImage::new(w, h)
+                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .unwrap();
+            png
+        };
+        let ctx = egui::Context::default();
+        for (a, b, a_is_smaller) in [((40, 30), (160, 120), true), ((160, 120), (40, 30), false)] {
+            let mut app = App::with(
+                Shell::with(crate::settings::Settings::default()),
+                "ws://127.0.0.1:1".into(),
+                Test::default(),
+            );
+            let send = |app: &mut App, input: &str, png| {
+                let (path, input) = (String::new(), Some(input.to_string()));
+                let m = crate::conn::Incoming::Image {
+                    node: 3,
+                    path,
+                    input,
+                    png,
+                };
+                app.handle_one(&ctx, 0.0, m);
+            };
+            send(&mut app, "image_a", png(a.0, a.1));
+            app.node_views();
+            assert!(!app.tab().canvas.views.contains_key(&3), "not before both are here");
+            send(&mut app, "image_b", png(b.0, b.1));
+            app.node_views();
+            let v = app.tab().canvas.views[&3];
+            assert!(v.view && !v.download);
+            assert!(app.tab().image.is_none(), "the Image tab keeps the last image made");
+            assert_eq!(app.tab().canvas.compares[&3].other.size, vec2(b.0 as f32, b.1 as f32));
+            app.view_node(3);
+            let v = app.viewer.as_ref().unwrap();
+            let o = v.other.as_ref().unwrap();
+            assert_eq!((v.pic.as_ref().unwrap().size, o.pic.size), ([160, 120], [40, 30]));
+            assert_eq!(o.is_a, a_is_smaller);
+        }
     }
 
     /// Only the image asked for last is shown, and only while the viewer waits for it.

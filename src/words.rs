@@ -12,6 +12,11 @@ pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", plural(n, one, many))
 }
 
+/// An image's size: "1024 × 768".
+pub fn pixels([w, h]: [u32; 2]) -> String {
+    format!("{w} × {h}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

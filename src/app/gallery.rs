@@ -30,6 +30,8 @@ pub struct Gallery {
     /// thumbnails and node pictures by (folder, name, longest side)
     thumbs: HashMap<ImageKey, (TextureHandle, [usize; 2])>,
     requested: HashSet<ImageKey>,
+    /// the images' own sizes in pixels, by (folder, name), as far as they were sent
+    pub sizes: HashMap<(String, String), [u32; 2]>,
     /// the frame each thumbnail was last drawn in (marked while drawing, so through a shared borrow)
     used: RefCell<HashMap<ImageKey, u64>>,
     /// frames drawn so far
@@ -189,6 +191,7 @@ impl App {
             .collect();
         for (id, file) in wanted {
             let key = ("input".to_string(), file.clone(), NODE_PIC);
+            let full = self.gallery.sizes.get(&("input".to_string(), file.clone())).copied();
             match self.gallery.thumbs.get(&key) {
                 Some((tex, size)) => {
                     let tab = &mut self.tabs[self.cur];
@@ -198,6 +201,7 @@ impl App {
                         Picture {
                             tex: tex.id(),
                             size: vec2(size[0] as f32, size[1] as f32),
+                            full,
                         },
                     );
                     self.tab_mut().node_pic.insert(id, file);

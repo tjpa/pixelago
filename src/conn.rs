@@ -20,6 +20,8 @@ pub enum Incoming {
     Image {
         node: u32,
         path: String,
+        /// the input it came in by, for one the node shows and did not save (Compare images)
+        input: Option<String>,
         png: Vec<u8>,
     },
     /// A sampler's preview: w x h RGB.
@@ -34,6 +36,8 @@ pub enum Incoming {
         folder: String,
         name: String,
         max: u32,
+        /// its own size, however small it was sent
+        full: Option<[u32; 2]>,
         png: Vec<u8>,
     },
     /// A piece of a file asked for with `GetFile` (protocol 17): `bytes` from `offset` of the file's `size`.
@@ -58,6 +62,7 @@ enum Pending {
     Image {
         node: u32,
         path: String,
+        input: Option<String>,
         bytes: u64,
     },
     Preview {
@@ -70,6 +75,7 @@ enum Pending {
         name: String,
         max: u32,
         bytes: u64,
+        full: Option<[u32; 2]>,
     },
     FileData {
         root: String,
@@ -84,9 +90,16 @@ impl Pending {
     /// What a message whose frame is still to come says (None for one without a frame).
     fn of(m: &ServerMsg) -> Option<Pending> {
         Some(match m {
-            ServerMsg::Image { node, path, bytes, .. } => Pending::Image {
+            ServerMsg::Image {
+                node,
+                path,
+                bytes,
+                input,
+                ..
+            } => Pending::Image {
                 node: *node,
                 path: path.clone(),
+                input: input.clone(),
                 bytes: *bytes,
             },
             ServerMsg::Preview { node, w, h, .. } => Pending::Preview {
@@ -99,8 +112,10 @@ impl Pending {
                 name,
                 max,
                 bytes,
+                full,
                 ..
             } => Pending::ImageData {
+                full: *full,
                 folder: folder.clone(),
                 name: name.clone(),
                 max: *max,
@@ -127,13 +142,25 @@ impl Pending {
     fn with(self, b: Vec<u8>) -> Option<Incoming> {
         let len = b.len() as u64;
         match self {
-            Pending::Image { node, path, bytes } if bytes == len => Some(Incoming::Image { node, path, png: b }),
+            Pending::Image {
+                node,
+                path,
+                input,
+                bytes,
+            } if bytes == len => Some(Incoming::Image {
+                node,
+                path,
+                input,
+                png: b,
+            }),
             Pending::ImageData {
                 folder,
                 name,
                 max,
                 bytes,
+                full,
             } if bytes == len => Some(Incoming::ImageData {
+                full,
                 folder,
                 name,
                 max,
