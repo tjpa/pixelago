@@ -28,7 +28,7 @@ cargo install wasm-bindgen-cli --version 0.2.130   # must match the version in C
 
 This fills `dist/`. Start the engine with `--web <this folder>/dist`, then open <http://127.0.0.1:8190/>.
 
-While you work on it, `./watch-web.sh` rebuilds on every change, and open pages reload themselves.
+While you work on it, `./watch-web.sh` rebuilds on every change and open pages reload themselves.
 
 ## The packages
 
@@ -66,9 +66,9 @@ PIXELAGO_OPEN=<workflow.json> PIXELAGO_AUTORUN=1 PIXELAGO_SCREENSHOT=<shot.png> 
 
 | Variable | What it does |
 | --- | --- |
-| `PIXELAGO_OPEN` | opens a workflow, or a picture Pixelago saved |
+| `PIXELAGO_OPEN` | opens a workflow, or a image Pixelago saved |
 | `PIXELAGO_AUTORUN=1` | runs it once connected |
-| `PIXELAGO_SAVE` | saves the picture to this file, then closes |
+| `PIXELAGO_SAVE` | saves the image to this file, then closes |
 | `PIXELAGO_SCREENSHOT` | saves a screenshot to this file, then closes |
 | `PIXELAGO_SELECT`, `PIXELAGO_ZOOM` | selects a node by its id; sets the zoom |
 | `PIXELAGO_BENCH=1` | measures the canvas's speed (in the browser: add `?bench` to the address) |
@@ -79,11 +79,11 @@ PIXELAGO_OPEN=<workflow.json> PIXELAGO_AUTORUN=1 PIXELAGO_SCREENSHOT=<shot.png> 
 | --- | --- |
 | `src/app.rs`, `src/app/` | the window: menus, panels, queue, preferences, the Assistant |
 | `src/canvas.rs`, `src/canvas/` | the node canvas: drawing and input |
-| `src/editor.rs`, `src/editor/` | the workflow being edited, and what a run sends |
+| `src/editor.rs`, `src/editor/` | the workflow being edited and what a run sends |
 | `src/conn.rs` | the connection to the engine |
 | `src/engine_proc.rs`, `src/bundle.rs` | starting the engine that comes with the app |
 | `src/theme.rs` | colours, type and controls ([DESIGN.md](../DESIGN.md) explains them) |
-| `templates/` | the built-in templates and their pictures |
+| `templates/` | the built-in templates and their images |
 
 The app checks a workflow with the same code as the engine (`pixelago_protocol::graph_core`), so what it marks while
 you edit is what the engine would say.
