@@ -81,6 +81,15 @@ impl App {
                 ..
             } => self.on_compared(ctx, node, input == "image_b", png),
             Incoming::Image { node, path, png, .. } => self.on_image(ctx, node, path, png),
+            Incoming::Video { node, path, size, jpeg } => {
+                // (its first frame on the node, and where it went)
+                if let Some(img) = crate::picture::decode(&jpeg) {
+                    let (small_size, small) = small_copy(&img.to_rgba8());
+                    self.picture(ctx, node, small_size, &small, Some(size));
+                }
+                let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+                self.set_status(&format!("Saved {file}."), false);
+            }
             Incoming::FileData {
                 root,
                 path,
@@ -270,6 +279,7 @@ impl App {
                 self.tab_mut().canvas.notices.insert(node, text);
             }
             ServerMsg::Image { .. }
+            | ServerMsg::Video { .. }
             | ServerMsg::Preview { .. }
             | ServerMsg::ImageData { .. }
             | ServerMsg::FileData { .. } => {}

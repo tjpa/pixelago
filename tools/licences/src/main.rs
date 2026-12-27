@@ -35,7 +35,7 @@ Pixelago is free software under the GNU General Public License, version 3 or lat
 CREDITS.md                  the models, methods and projects the engine follows
 Tokenizers.txt              the Qwen tokenizers (Apache-2.0)
 Inter.txt, Geist.txt        the typefaces (SIL Open Font License)
-PyTorch.txt, Pillow.txt,
+PyTorch.txt, Pillow.txt, nvEncodeAPI.txt,
 avx_mathfun.txt             code the engine ports
 rust-crates.txt             the Rust crates
 rust-library.html           Rust's standard library
@@ -204,6 +204,7 @@ fn run() -> Res<()> {
         ("Geist.txt", app.join("assets/fonts/Geist-OFL.txt")),
         ("PyTorch.txt", engine.join("licences/PyTorch.txt")),
         ("Pillow.txt", engine.join("licences/Pillow.txt")),
+        ("nvEncodeAPI.txt", engine.join("licences/nvEncodeAPI.txt")),
         ("avx_mathfun.txt", engine.join("licences/avx_mathfun.txt")),
         (
             "rust-library.html",

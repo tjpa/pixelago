@@ -24,6 +24,13 @@ pub enum Incoming {
         input: Option<String>,
         png: Vec<u8>,
     },
+    /// A saved video: its first frame (a JPEG), and its sides.
+    Video {
+        node: u32,
+        path: String,
+        size: [u32; 2],
+        jpeg: Vec<u8>,
+    },
     /// A sampler's preview: w x h RGB.
     Preview {
         node: u32,
@@ -59,6 +66,12 @@ pub enum Incoming {
 
 /// A message whose binary frame is still to come: what it says, and the frame's length.
 enum Pending {
+    Video {
+        node: u32,
+        path: String,
+        size: [u32; 2],
+        bytes: u64,
+    },
     Image {
         node: u32,
         path: String,
@@ -100,6 +113,19 @@ impl Pending {
                 node: *node,
                 path: path.clone(),
                 input: input.clone(),
+                bytes: *bytes,
+            },
+            ServerMsg::Video {
+                node,
+                path,
+                bytes,
+                w,
+                h,
+                ..
+            } => Pending::Video {
+                node: *node,
+                path: path.clone(),
+                size: [*w, *h],
                 bytes: *bytes,
             },
             ServerMsg::Preview { node, w, h, .. } => Pending::Preview {
@@ -152,6 +178,17 @@ impl Pending {
                 path,
                 input,
                 png: b,
+            }),
+            Pending::Video {
+                node,
+                path,
+                size,
+                bytes,
+            } if bytes == len => Some(Incoming::Video {
+                node,
+                path,
+                size,
+                jpeg: b,
             }),
             Pending::ImageData {
                 folder,
@@ -538,6 +575,30 @@ mod tests {
         };
         assert!(piece("a.png", 3).with(vec![0; 4]).is_none(), "another message's frame");
         assert!(matches!(piece("a.png", 3).with(vec![0; 3]), Some(Incoming::FileData { path, .. }) if path == "a.png"));
+        let video = || {
+            Pending::of(&ServerMsg::Video {
+                job: 1,
+                node: 7,
+                path: "out/a.mp4".into(),
+                bytes: 3,
+                size: 1 << 33,
+                w: 1344,
+                h: 768,
+                frames: 124,
+                fps: 24.0,
+                sound: true,
+            })
+            .expect("a frame is announced")
+        };
+        assert!(video().with(vec![0; 4]).is_none());
+        assert!(matches!(
+            video().with(vec![0; 3]),
+            Some(Incoming::Video {
+                node: 7,
+                size: [1344, 768],
+                ..
+            })
+        ));
         assert!(
             Pending::of(&ServerMsg::Error {
                 message: "x".into(),
