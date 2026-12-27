@@ -8,6 +8,7 @@
 //! nodes resolved, with the whole file as `"source"` (so an image reopens the graph as it was edited).
 
 pub mod choices;
+mod follow;
 mod run;
 pub mod values;
 pub mod vars;

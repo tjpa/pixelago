@@ -765,24 +765,14 @@ impl App {
         if root == MODELS
             && let Some(changed) = &rewritten
         {
-            let follow_text = |t: &mut String| {
-                if let Some([from, to]) = moves.iter().find(|[f, _]| within(t, f)) {
-                    *t = format!("{to}{}", &t[from.len()..]);
-                }
-            };
-            let follow_graph = |g: &mut crate::editor::EGraph| {
-                for n in &mut g.nodes {
-                    for v in n.lits.values_mut() {
-                        if let pixelago_protocol::Input::Text(t) = v {
-                            follow_text(t);
-                        }
-                    }
-                }
+            let moved = |t: &str| {
+                let [from, to] = moves.iter().find(|[f, _]| within(t, f))?;
+                Some(format!("{to}{}", &t[from.len()..]))
             };
             for t in &mut self.tabs {
-                follow_graph(&mut t.graph);
+                t.graph.follow_models(&self.cat, &MODEL_FOLDERS, moved);
                 if t.doc.name.as_ref().is_some_and(|n| changed.contains(n)) {
-                    follow_graph(&mut t.doc.saved);
+                    t.doc.saved.follow_models(&self.cat, &MODEL_FOLDERS, moved);
                 }
             }
             self.sync_json();
@@ -2934,6 +2924,92 @@ mod tests {
         let before = b.tab().status.clone();
         b.on_access(true, true);
         assert!(b.subscribed && b.tab().status == before);
+    }
+
+    /// Models moved, the workflows with them: an open tab follows where it names a model and nowhere else, as the
+    /// engine changed its file, so the tab has nothing unsaved.
+    #[test]
+    fn only_model_fields_of_open_tabs_follow_a_move() {
+        use super::super::{Test, shell::Shell};
+        use crate::editor::EGraph;
+        use pixelago_protocol::{InputKind, InputSpec, NodeTypeSpec};
+        let field = |name: &str, folder: Option<&str>| {
+            let mut i = InputSpec {
+                name: name.into(),
+                kind: InputKind::Text,
+                ui: Default::default(),
+            };
+            i.ui.folder = folder.map(String::from);
+            i
+        };
+        let t = |name: &str, inputs: Vec<InputSpec>| NodeTypeSpec {
+            name: name.into(),
+            inputs,
+            outputs: vec![],
+            output: false,
+            title: None,
+            category: None,
+            help: None,
+            kind: None,
+            volatile: false,
+            resolves: None,
+            family: None,
+        };
+        let mut a = App::with(
+            Shell::with(crate::settings::Settings::default()),
+            "ws://127.0.0.1:8190".into(),
+            Test::default(),
+        );
+        a.cat = crate::editor::catalog_map(&[
+            t("Lora", vec![field("lora", Some("loras"))]),
+            t("LoadImage", vec![field("image", Some("input"))]),
+            t("EncodeText", vec![field("prompt", None)]),
+            t("SaveImage", vec![field("filename_prefix", None)]),
+        ]);
+        // the workflow with its models in `dir`; what names no model stays in loras/old
+        let file = |dir: &str| {
+            let m = format!("loras/{dir}/m.safetensors");
+            let old = "loras/old/m.safetensors";
+            serde_json::json!({
+                "nodes": [
+                    {"id": 1, "type": "Lora", "inputs": {"lora": m}},
+                    {"id": 2, "type": "EncodeText", "inputs": {"prompt": old}},
+                    {"id": 3, "type": "SaveImage", "inputs": {"filename_prefix": "loras/old/x"}},
+                    {"id": 4, "type": "Lora", "inputs": {"lora": "{{ mine }}"}},
+                    {"id": 5, "type": "some-plugin/Blend",
+                        "inputs": {"first": m, "second": "loras/old/x", "third": format!("like\n{old}")}},
+                    {"id": 6, "type": "LoadImage", "inputs": {"image": "loras/old/x.png"}}
+                ],
+                "editor": {
+                    "nodes": {"1": {"sockets": ["lora"]}, "3": {"sockets": ["filename_prefix"]}},
+                    "values": {
+                        "20": {"kind": "\u{0}value:Lora\u{2}lora", "value": m},
+                        "21": {"kind": "\u{0}value:SaveImage\u{2}filename_prefix", "value": m},
+                        "22": {"kind": "\u{0}value:Lora\u{2}lora", "value": "loras/old/x"}
+                    },
+                    "value_wires": [[21, 1, "lora"], [22, 3, "filename_prefix"]],
+                    "vars": [
+                        {"name": "mine", "kind": "list", "value": format!("{m}\nloras/other.safetensors")},
+                        {"name": "style", "value": old}
+                    ]
+                }
+            })
+        };
+        let open = |a: &App, dir: &str| EGraph::from_file(&file(dir), &a.cat).unwrap();
+        let (before, after) = (open(&a, "old"), open(&a, "new"));
+        assert_eq!(before.wires.len(), 2, "the value nodes are wired");
+        a.tabs[0].graph = before.clone();
+        a.tabs[0].doc.name = Some("fox".into());
+        a.tabs[0].doc.saved = before;
+        a.on_moved(
+            MODELS.into(),
+            vec![["loras/old".into(), "loras/new".into()]],
+            Some(vec!["fox".into()]),
+            None,
+        );
+        assert_eq!(a.tabs[0].graph, after);
+        assert_eq!(a.tabs[0].doc.saved, after);
+        assert!(!a.tabs[0].doc.unsaved_changes());
     }
 
     #[test]

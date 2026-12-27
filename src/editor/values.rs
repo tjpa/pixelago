@@ -43,6 +43,11 @@ pub fn value_kind(base: &str, field: &str) -> String {
     format!("{VALUE}{base}{FIELD}{field}")
 }
 
+/// The type and the field a value node's kind is shaped as (None: it is not a value node's).
+pub fn value_field(kind: &str) -> Option<(&str, &str)> {
+    kind.strip_prefix(VALUE)?.split_once(FIELD)
+}
+
 /// The fields a kind shows as sockets.
 pub fn sockets(kind: &str) -> BTreeSet<String> {
     kind.split(SOCKET).skip(1).map(String::from).collect()
