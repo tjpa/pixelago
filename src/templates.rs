@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-/// What a template is for. (All are for pictures so far; what a template makes would be a choice of its own beside it.)
+/// What a template is for. (One makes a video, the rest pictures: what a template makes would be a choice of its own beside it.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
     Create,
@@ -72,7 +72,7 @@ pub struct Template {
 
 /// Pixelago's templates, the ones to start with first (the window's Recommended order): (the file, its picture).
 /// Simple, smaller and freely downloaded ones lead; those needing a file fetched by hand, or a prompt writer, follow.
-const BUILT_IN: [(&str, &[u8]); 26] = [
+const BUILT_IN: [(&str, &[u8]); 27] = [
     (
         include_str!("../templates/zimage-text-to-image.json"),
         include_bytes!("../templates/zimage-text-to-image.png"),
@@ -176,6 +176,10 @@ const BUILT_IN: [(&str, &[u8]); 26] = [
     (
         include_str!("../templates/minimax-pe-text-to-image.json"),
         include_bytes!("../templates/minimax-pe-text-to-image.png"),
+    ),
+    (
+        include_str!("../templates/minimax-text-to-video.json"),
+        include_bytes!("../templates/minimax-text-to-video.png"),
     ),
 ];
 

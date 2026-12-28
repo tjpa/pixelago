@@ -53,6 +53,20 @@ From [Comfy-Org/MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Im
 | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` | `text_encoders` | 27.1 GB |
 | `minimax_h3_image_vae_fp16.safetensors` | `vae` | 1.2 GB |
 
+## MiniMax-H3 (video)
+
+From [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main). The text encoder is the image
+model's file.
+
+| File | Folder | Size |
+| --- | --- | --- |
+| `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | `diffusion_models` | 21.0 GB |
+| `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` | `text_encoders` | 27.1 GB |
+| `minimax_h3_video_vae_int8_convrot.safetensors` | `vae` | 2.8 GB |
+| `minimax_h3_audio_vae_fp32.safetensors` | `vae` | 0.6 GB |
+
+`minimax_h3_video_vae_fp16.safetensors` (5.2 GB) works in place of the int8 video VAE.
+
 ## Z-Image Turbo
 
 From [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo/tree/main/split_files):
