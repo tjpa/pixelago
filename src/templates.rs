@@ -72,7 +72,7 @@ pub struct Template {
 
 /// Pixelago's templates, the ones to start with first (the window's Recommended order): (the file, its picture).
 /// Simple, smaller and freely downloaded ones lead; those needing a file fetched by hand, or a prompt writer, follow.
-const BUILT_IN: [(&str, &[u8]); 31] = [
+const BUILT_IN: [(&str, &[u8]); 32] = [
     (
         include_str!("../templates/zimage-text-to-image.json"),
         include_bytes!("../templates/zimage-text-to-image.png"),
@@ -184,6 +184,10 @@ const BUILT_IN: [(&str, &[u8]); 31] = [
     (
         include_str!("../templates/minimax-frames-to-video.json"),
         include_bytes!("../templates/minimax-frames-to-video.png"),
+    ),
+    (
+        include_str!("../templates/minimax-references-to-video.json"),
+        include_bytes!("../templates/minimax-references-to-video.png"),
     ),
     (
         include_str!("../templates/ltx-text-to-video.json"),

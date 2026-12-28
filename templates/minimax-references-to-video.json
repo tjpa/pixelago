@@ -1,0 +1,155 @@
+{
+  "template": {
+    "name": "Reference images to video",
+    "family": "MiniMax-H3",
+    "task": "create",
+    "about": "A few seconds of video with sound that keeps what your images show: a character, a place, a thing or a style. A big download.",
+    "details": "MiniMax-H3's ref2va model, 1344 × 768, 5 seconds at 24 frames a second, 20 steps. Choose the images, and name each in the prompt by its number, such as <Picture 1>. For one image alone, delete the Picture 2 node. It takes minutes, so try a prompt at a smaller size first.",
+    "added": 1798468929
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadTextEncoder",
+      "inputs": {
+        "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadDiffusionModel",
+      "inputs": {
+        "file": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    {
+      "id": 5,
+      "type": "EncodeH3References",
+      "inputs": {
+        "text_encoder": [
+          1,
+          0
+        ],
+        "prompt": "The red fox from <Picture 1> trots along the pavement in front of the bakery from <Picture 2>, stops at its door and sniffs. Soft paw steps on stone, a shop bell rings once, and distant traffic hums.",
+        "latent": [
+          6,
+          0
+        ],
+        "vae": [
+          3,
+          0
+        ],
+        "image_size": 0,
+        "image": [
+          10,
+          0
+        ],
+        "image_2": [
+          11,
+          0
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "EmptyVideoLatent",
+      "inputs": {
+        "width": 1344,
+        "height": 768,
+        "seconds": 500
+      }
+    },
+    {
+      "id": 7,
+      "type": "Sample",
+      "inputs": {
+        "diffusion_model": [
+          2,
+          0
+        ],
+        "positive": [
+          5,
+          0
+        ],
+        "latent": [
+          6,
+          0
+        ],
+        "seed": 42,
+        "steps": 20,
+        "cfg": 100,
+        "sampler": "res_multistep",
+        "scheduler": "simple",
+        "denoise": 100
+      }
+    },
+    {
+      "id": 8,
+      "type": "DecodeVideo",
+      "inputs": {
+        "vae": [
+          3,
+          0
+        ],
+        "latent": [
+          7,
+          0
+        ],
+        "audio_vae": [
+          4,
+          0
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "SaveVideo",
+      "inputs": {
+        "video": [
+          8,
+          0
+        ],
+        "filename_prefix": "pixelago",
+        "quality": "high"
+      }
+    },
+    {
+      "id": 10,
+      "type": "LoadImage",
+      "inputs": {
+        "image": ""
+      }
+    },
+    {
+      "id": 11,
+      "type": "LoadImage",
+      "inputs": {
+        "image": ""
+      }
+    }
+  ],
+  "editor": {
+    "nodes": {
+      "10": {
+        "title": "Picture 1"
+      },
+      "11": {
+        "title": "Picture 2"
+      }
+    }
+  }
+}
