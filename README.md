@@ -83,13 +83,13 @@ that. Finished images go to the specified outputs folder (for Windows, `Pixelago
 
 ## Models
 
-Pixelago comes with 27 templates for these models. The size is for the smallest template's files together.
+Pixelago comes with 28 templates for these models. The size is for the smallest template's files together.
 
 | Model | Templates | Size | Files | Licence |
 | --- | --- | --- | --- | --- |
 | MOSS-Image | text to image, edit, guide with colour and depth | 15.4 GB | [downloadable](https://huggingface.co/Comfy-Org/MOSS-Image) | Apache 2.0 |
 | MiniMax-H3 | text to image at 2048 × 2048 | 49.3 GB | [downloadable](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) | MiniMax community licence |
-| MiniMax-H3 (video) | text to video, with sound | 51.5 GB | [downloadable](https://huggingface.co/Comfy-Org/MiniMax-H3) | MiniMax community licence |
+| MiniMax-H3 (video) | text to video, first and last frame to video, both with sound | 51.5 GB | [downloadable](https://huggingface.co/Comfy-Org/MiniMax-H3) | MiniMax community licence |
 | Z-Image Turbo | text to image, hires fix | 14.6 GB | [downloadable](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | Apache 2.0 |
 | FLUX.2 Klein 4B | text to image, edit | 12.4 GB | [downloadable](docs/models.md#flux2-klein-4b) | Apache 2.0 |
 | FLUX.2 Klein 9B | text to image, edit, image to image, inpaint | 18.3 GB | [downloadable, except one](docs/models.md#flux2-klein-9b) | non-commercial |

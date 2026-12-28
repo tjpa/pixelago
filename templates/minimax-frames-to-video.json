@@ -1,0 +1,166 @@
+{
+  "template": {
+    "name": "First and last frame to video",
+    "family": "MiniMax-H3",
+    "task": "create",
+    "about": "A few seconds of video with sound between two images: the first frame and the last. A big download.",
+    "details": "MiniMax-H3 with the turbo LoRA, 1344 × 768, 5 seconds at 24 frames a second, 6 steps. Choose both images first. For a first frame alone, delete the Last frame node. For the full model, bypass the LoRA and set 20 steps.",
+    "added": 1798452000
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadTextEncoder",
+      "inputs": {
+        "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadDiffusionModel",
+      "inputs": {
+        "file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    {
+      "id": 5,
+      "type": "EncodeVideo",
+      "inputs": {
+        "text_encoder": [
+          1,
+          0
+        ],
+        "prompt": "A golden retriever runs along a beach at sunset, splashing through shallow waves. The dog barks twice, and waves crash softly in the background.",
+        "latent": [
+          6,
+          0
+        ],
+        "vae": [
+          3,
+          0
+        ],
+        "first_frame": [
+          10,
+          0
+        ],
+        "last_frame": [
+          11,
+          0
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "EmptyVideoLatent",
+      "inputs": {
+        "width": 1344,
+        "height": 768,
+        "seconds": 500
+      }
+    },
+    {
+      "id": 7,
+      "type": "Sample",
+      "inputs": {
+        "diffusion_model": [
+          12,
+          0
+        ],
+        "positive": [
+          5,
+          0
+        ],
+        "latent": [
+          6,
+          0
+        ],
+        "seed": 42,
+        "steps": 6,
+        "cfg": 100,
+        "sampler": "res_multistep",
+        "scheduler": "simple",
+        "denoise": 100
+      }
+    },
+    {
+      "id": 8,
+      "type": "DecodeVideo",
+      "inputs": {
+        "vae": [
+          3,
+          0
+        ],
+        "latent": [
+          7,
+          0
+        ],
+        "audio_vae": [
+          4,
+          0
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "SaveVideo",
+      "inputs": {
+        "video": [
+          8,
+          0
+        ],
+        "filename_prefix": "pixelago",
+        "quality": "high"
+      }
+    },
+    {
+      "id": 10,
+      "type": "LoadImage",
+      "inputs": {
+        "image": ""
+      }
+    },
+    {
+      "id": 11,
+      "type": "LoadImage",
+      "inputs": {
+        "image": ""
+      }
+    },
+    {
+      "id": 12,
+      "type": "Lora",
+      "inputs": {
+        "diffusion_model": [
+          2,
+          0
+        ],
+        "lora": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+        "strength": 100
+      }
+    }
+  ],
+  "editor": {
+    "nodes": {
+      "10": {
+        "title": "First frame"
+      },
+      "11": {
+        "title": "Last frame"
+      }
+    }
+  }
+}

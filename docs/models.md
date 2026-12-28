@@ -65,6 +65,12 @@ model's file.
 | `minimax_h3_video_vae_int8_convrot.safetensors` | `vae` | 2.8 GB |
 | `minimax_h3_audio_vae_fp32.safetensors` | `vae` | 0.6 GB |
 
+"First and last frame to video" also needs the turbo LoRA, which makes a video in 4 to 8 steps instead of 20:
+
+| File | Folder | Size |
+| --- | --- | --- |
+| `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | `loras` | 2.0 GB |
+
 `minimax_h3_video_vae_fp16.safetensors` (5.2 GB) works in place of the int8 video VAE.
 
 ## Z-Image Turbo
