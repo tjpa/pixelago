@@ -1,11 +1,12 @@
 # Model files
 
 Pixelago reads models from one folder, which you choose the first time it starts (later: **Preferences > Engine >
-Models folder**). It has a folder for each kind of file:
+Models folder**). It has a folder for each kind of file, and Pixelago makes the ones that are missing:
 
 ```
 models/
 ├── diffusion_models/
+├── latent_upscale_models/
 ├── loras/
 ├── text_encoders/
 └── vae/
@@ -14,9 +15,9 @@ models/
 You rarely need to do this by hand. Open a template, and Pixelago lists the files you're missing and offers to download
 them. Each Hugging Face page has the model's licence; read it before you download.
 
-Three files need a Hugging Face account, because their makers ask you to accept a licence first: FLUX.2 Klein 9B's
-diffusion model, Ideogram's own int8 model, and Ideogram's magic prompt LoRA. Pixelago never asks for your Hugging Face
-sign-in. It links the page instead:
+Some files need a Hugging Face account, because their makers ask you to accept a licence first: all of LTX-2.5's,
+FLUX.2 Klein 9B's diffusion model, Ideogram's own int8 model, and Ideogram's magic prompt LoRA. Pixelago never asks for
+your Hugging Face sign-in. It links the page instead:
 
 1. Open the page, sign in and accept the licence.
 2. Download the file in your browser.
@@ -72,6 +73,19 @@ model's file.
 | `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | `loras` | 2.0 GB |
 
 `minimax_h3_video_vae_fp16.safetensors` (5.2 GB) works in place of the int8 video VAE.
+
+## LTX-2.5 (video)
+
+From [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5/tree/main). You have to sign in to Hugging Face and
+accept the licence to download these files.
+
+| File | Folder | Size |
+| --- | --- | --- |
+| `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models` | 21.5 GB |
+| `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders` | 15.4 GB |
+| `ltx-2.5-video-vae-bf16.safetensors` | `vae` | 1.5 GB |
+| `ltx-2.5-audio-vae-bf16.safetensors` | `vae` | 0.4 GB |
+| `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` (text to video, image to video) | `latent_upscale_models` | 1.0 GB |
 
 ## Z-Image Turbo
 

@@ -1,0 +1,182 @@
+{
+  "template": {
+    "name": "Text to video",
+    "family": "LTX-2.5",
+    "task": "create",
+    "about": "A few seconds of video with sound, from a prompt. A big download.",
+    "details": "LTX-2.5, distilled: 8 steps at 640 × 352, then 3 at 1280 × 704. 5 seconds at 24 frames a second. Describe the sounds and the speech too. For another size, set half of it on Empty video latent.",
+    "added": 1798467255
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadTextEncoder",
+      "inputs": {
+        "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadDiffusionModel",
+      "inputs": {
+        "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/ltx-2.5-video-vae-bf16.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LoadVAE",
+      "inputs": {
+        "file": "vae/ltx-2.5-audio-vae-bf16.safetensors"
+      }
+    },
+    {
+      "id": 5,
+      "type": "EncodeVideo",
+      "inputs": {
+        "text_encoder": [
+          1,
+          0
+        ],
+        "prompt": "Morning light falls through the window of a small cafe. A barista with rolled-up sleeves pours steamed milk into a cup in a slow, steady stream, and a white leaf forms on the coffee. The camera moves in slowly on the cup. She slides it across the wooden counter, smiles and says, \"Here you go, enjoy.\" Cups clink, the espresso machine hisses, and quiet jazz plays."
+      }
+    },
+    {
+      "id": 6,
+      "type": "EmptyVideoLatent",
+      "inputs": {
+        "width": 640,
+        "height": 352,
+        "seconds": 500,
+        "fps": 24
+      }
+    },
+    {
+      "id": 7,
+      "type": "Sample",
+      "inputs": {
+        "diffusion_model": [
+          2,
+          0
+        ],
+        "positive": [
+          5,
+          0
+        ],
+        "latent": [
+          6,
+          0
+        ],
+        "seed": 42,
+        "steps": 8,
+        "cfg": 100,
+        "audio_cfg": 100,
+        "sampler": "euler_ancestral",
+        "scheduler": "distilled",
+        "denoise": 100
+      }
+    },
+    {
+      "id": 12,
+      "type": "LoadLatentUpscaler",
+      "inputs": {
+        "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+      }
+    },
+    {
+      "id": 13,
+      "type": "UpscaleVideoLatent",
+      "inputs": {
+        "latent_upscaler": [
+          12,
+          0
+        ],
+        "latent": [
+          7,
+          0
+        ],
+        "vae": [
+          3,
+          0
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "type": "Sample",
+      "inputs": {
+        "diffusion_model": [
+          2,
+          0
+        ],
+        "positive": [
+          5,
+          0
+        ],
+        "latent": [
+          13,
+          0
+        ],
+        "seed": 43,
+        "steps": 3,
+        "cfg": 100,
+        "audio_cfg": 100,
+        "sampler": "euler_ancestral",
+        "scheduler": "distilled refine",
+        "denoise": 100
+      }
+    },
+    {
+      "id": 8,
+      "type": "DecodeVideo",
+      "inputs": {
+        "vae": [
+          3,
+          0
+        ],
+        "latent": [
+          15,
+          0
+        ],
+        "audio_vae": [
+          4,
+          0
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "type": "SaveVideo",
+      "inputs": {
+        "video": [
+          8,
+          0
+        ],
+        "filename_prefix": "pixelago",
+        "quality": "high"
+      }
+    }
+  ],
+  "editor": {
+    "nodes": {
+      "3": {
+        "title": "Load video VAE"
+      },
+      "4": {
+        "title": "Load audio VAE"
+      },
+      "7": {
+        "title": "First pass"
+      },
+      "15": {
+        "title": "Second pass"
+      }
+    }
+  }
+}

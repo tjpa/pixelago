@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-/// What a template is for. (Two make a video, the rest pictures: what a template makes would be a choice of its own beside it.)
+/// What a template is for. (Some make a video, the rest pictures: what a template makes would be a choice of its own beside it.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
     Create,
@@ -72,7 +72,7 @@ pub struct Template {
 
 /// Pixelago's templates, the ones to start with first (the window's Recommended order): (the file, its picture).
 /// Simple, smaller and freely downloaded ones lead; those needing a file fetched by hand, or a prompt writer, follow.
-const BUILT_IN: [(&str, &[u8]); 28] = [
+const BUILT_IN: [(&str, &[u8]); 31] = [
     (
         include_str!("../templates/zimage-text-to-image.json"),
         include_bytes!("../templates/zimage-text-to-image.png"),
@@ -184,6 +184,18 @@ const BUILT_IN: [(&str, &[u8]); 28] = [
     (
         include_str!("../templates/minimax-frames-to-video.json"),
         include_bytes!("../templates/minimax-frames-to-video.png"),
+    ),
+    (
+        include_str!("../templates/ltx-text-to-video.json"),
+        include_bytes!("../templates/ltx-text-to-video.png"),
+    ),
+    (
+        include_str!("../templates/ltx-image-to-video.json"),
+        include_bytes!("../templates/ltx-image-to-video.png"),
+    ),
+    (
+        include_str!("../templates/ltx-frames-to-video.json"),
+        include_bytes!("../templates/ltx-frames-to-video.png"),
     ),
 ];
 

@@ -503,6 +503,8 @@ impl App {
                     "You don't have the models below yet. Put them in the engine's models folder (each has its link); they are ticked off here as they arrive.".to_string()
                 } else if hand == 0 {
                     "You don't have the models below yet. Pixelago can download them into your models folder. You only need to do this once.".to_string()
+                } else if hand == missing.len() {
+                    "You don't have the models below yet, and have to get them yourself. They are ticked off here as they arrive.".to_string()
                 } else {
                     format!("You don't have the models below yet. Pixelago can download them into your models folder, except for {} you have to get yourself.", crate::words::count(hand, "file", "files"))
                 };
