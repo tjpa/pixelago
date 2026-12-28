@@ -305,7 +305,7 @@ impl App {
         let Some(img) = crate::picture::decode(&png) else {
             return;
         };
-        self.upload_file(ctx, &name, png.to_vec(), Some(img), None);
+        self.upload_file(ctx, &name, png.to_vec(), "LoadImage", Some(img), None);
         self.right_tab = super::Tab::Node;
     }
 }

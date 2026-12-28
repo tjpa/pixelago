@@ -1324,7 +1324,7 @@ impl Canvas {
         self.texts.contains_key(&n.id) || crate::editor::values::base_kind(&n.kind) == "ShowText"
     }
 
-    /// Whether a node takes a picture or a sound from the input folder and has none chosen: it shows a button to choose
+    /// Whether a node takes a picture, a sound or a video from the input folder and has none chosen: it shows a button to choose
     /// one, where the picture will be.
     pub fn lacks_picture(&self, n: &ENode, t: Option<&NodeTypeSpec>) -> bool {
         let empty = |i: &pixelago_protocol::InputSpec| {
@@ -2800,6 +2800,7 @@ impl Canvas {
                 "Choose Sound…",
                 "Choose a sound on this computer, or a video for its sound",
             ),
+            "LoadVideo" => ("Choose Video…", "Choose a video on this computer"),
             _ => ("Choose Image…", "Choose an image on this computer"),
         };
         let text = egui::RichText::new(text).size(11.5 * z);
@@ -3850,21 +3851,22 @@ mod tests {
 
     /// A node that lacks its picture has a box with a button for one, gone once a picture is named or the node folded.
     #[test]
-    fn a_node_without_its_sound_has_a_box_to_choose_one() {
-        let t: NodeTypeSpec = serde_json::from_str(
-            r#"{"type":"LoadAudio","output":false,"outputs":[],
-                "inputs":[{"name":"sound","kind":"text","folder":"sounds"}]}"#,
-        )
-        .unwrap();
-        let mut n = ENode {
-            kind: "LoadAudio".into(),
-            ..Default::default()
-        };
-        let c = Canvas::default();
-        assert!(c.lacks_picture(&n, Some(&t)));
-        n.lits
-            .insert("sound".into(), pixelago_protocol::Input::Text("a.wav".into()));
-        assert!(!c.lacks_picture(&n, Some(&t)));
+    fn a_node_without_its_sound_or_video_has_a_box_to_choose_one() {
+        for (kind, input, folder) in [("LoadAudio", "sound", "sounds"), ("LoadVideo", "video", "videos")] {
+            let t: NodeTypeSpec = serde_json::from_value(serde_json::json!({
+                "type": kind, "output": false, "outputs": [],
+                "inputs": [{"name": input, "kind": "text", "folder": folder}]
+            }))
+            .unwrap();
+            let mut n = ENode {
+                kind: kind.into(),
+                ..Default::default()
+            };
+            let c = Canvas::default();
+            assert!(c.lacks_picture(&n, Some(&t)));
+            n.lits.insert(input.into(), pixelago_protocol::Input::Text("a".into()));
+            assert!(!c.lacks_picture(&n, Some(&t)));
+        }
     }
 
     #[test]

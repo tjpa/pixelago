@@ -114,12 +114,13 @@ impl App {
                         .size(12.0),
                 );
             }
-            if t.inputs.iter().any(|i| crate::editor::takes_file(i) == Some("audio")) {
-                ui.label(
-                    RichText::new("Drop a sound on this node to upload it, or a video for its sound.")
-                        .color(theme::faint())
-                        .size(12.0),
-                );
+            for i in &t.inputs {
+                let text = match crate::editor::takes_file(i) {
+                    Some("audio") => "Drop a sound on this node to upload it, or a video for its sound.",
+                    Some("video") => "Drop a video on this node to upload it.",
+                    _ => continue,
+                };
+                ui.label(RichText::new(text).color(theme::faint()).size(12.0));
             }
             node_picture(ui, &tab.canvas, id);
         });

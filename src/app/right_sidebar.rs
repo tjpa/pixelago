@@ -203,7 +203,7 @@ impl App {
                 self.paint_mask(id);
             }
         }
-        // a Load image or Load audio node: pick its file from anywhere on disk
+        // a Load image, Load audio or Load video node: pick its file from anywhere on disk
         let one = (self.tab().canvas.selected.len() == 1)
             .then(|| self.tab().canvas.selected.iter().next().copied())
             .flatten()
@@ -211,20 +211,22 @@ impl App {
                 self.tab()
                     .graph
                     .node(*id)
-                    .is_some_and(|n| matches!(n.kind.as_str(), "LoadImage" | "LoadAudio"))
+                    .is_some_and(|n| crate::editor::loads(&n.kind).is_some())
             });
         if let Some(id) = one {
-            let sound = self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio");
-            let (text, tip) = if sound {
-                (
+            let (text, tip) = match self.loads((self.here(), id)) {
+                Some("audio") => (
                     "Choose Sound…",
                     "Upload a sound (or a video, for its sound) from anywhere on disk to the input folder for this node",
-                )
-            } else {
-                (
+                ),
+                Some("video") => (
+                    "Choose Video…",
+                    "Upload a video from anywhere on disk to the input folder for this node",
+                ),
+                _ => (
                     "Choose Image…",
                     "Upload an image from anywhere on disk to the input folder for this node",
-                )
+                ),
             };
             ui.add_space(8.0);
             if ui

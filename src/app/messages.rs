@@ -567,7 +567,7 @@ impl App {
         self.set_status(&said, true)
     }
 
-    /// A node's step (a sampler's), or tokens (Generate text's).
+    /// A node's step (a sampler's, or a part of the work of another), or tokens (Generate text's).
     fn on_progress(&mut self, node: u32, step: u32, of: u32) {
         if self.test.shot_at_step == Some(step) && self.test.screenshot.is_some() {
             self.test.shot_at_step = None;
@@ -591,7 +591,13 @@ impl App {
                 false,
             );
         } else {
-            self.set_status(&format!("Sampling: step {step} of {of}"), false);
+            // (a sampler makes latents; the others that take steps read, encode or decode)
+            let other = (self.tab().graph.node(node)).filter(|n| !n.kind.contains("Sample"));
+            let what = match other {
+                Some(n) => format!("{}: {step} of {of}", n.title(n.spec(&self.cat))),
+                None => format!("Sampling: step {step} of {of}"),
+            };
+            self.set_status(&what, false);
         }
     }
 
@@ -673,25 +679,39 @@ impl App {
         self.live_again();
     }
 
-    /// An uploaded image or sound: the node that waits for it takes its name.
+    /// An uploaded image, sound or video: the node that waits for it takes its name.
     fn on_uploaded(&mut self, file: String, re: Option<u64>) {
-        if let Some((tab, node)) = re.and_then(|r| self.uploads.remove(&r)) {
-            self.lend(tab, |a| {
-                let sound = a.tab().graph.node(node).is_some_and(|n| n.kind == "LoadAudio");
-                if !sound {
-                    a.tab_mut().node_pic.insert(node, file.clone());
-                }
-                if let Some(n) = a.tab_mut().graph.nodes.iter_mut().find(|n| n.id == node) {
-                    let input = if sound { "sound" } else { "image" };
-                    n.lits.insert(input.into(), Input::Text(file.clone()));
-                }
-                a.sync_json();
-            });
+        if let Some(at) = re.and_then(|r| self.uploads.remove(&r)) {
+            self.give_file(at, &file);
         }
-        let lists = ["input", pixelago_protocol::SOUNDS].map(String::from);
+        let lists = ["input", pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS].map(String::from);
         self.shared.want_files.extend(lists);
         self.ask_files(true);
         self.set_status(&format!("Uploaded as {file}."), false);
+    }
+
+    /// The file `file` of the input folder set on the node (of the tab) that loads such files.
+    pub(super) fn give_file(&mut self, (tab, node): (u64, u32), file: &str) {
+        self.lend(tab, |a| {
+            let (input, list) = match a.loads((tab, node)) {
+                Some("audio") => ("sound", pixelago_protocol::SOUNDS),
+                Some("video") => ("video", pixelago_protocol::VIDEOS),
+                _ => {
+                    a.tab_mut().node_pic.insert(node, file.to_string());
+                    ("image", "input")
+                }
+            };
+            // (known to be there before the engine's next list says so)
+            if let Some(l) = a.shared.files.get_mut(list)
+                && !l.iter().any(|f| f == file)
+            {
+                l.push(file.to_string());
+            }
+            if let Some(n) = a.tab_mut().graph.nodes.iter_mut().find(|n| n.id == node) {
+                n.lits.insert(input.into(), Input::Text(file.to_string()));
+            }
+            a.sync_json();
+        });
     }
 
     /// Models unloaded, and the memory freed.

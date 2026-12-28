@@ -981,12 +981,25 @@ pub fn node_height(t: Option<&NodeTypeSpec>) -> f32 {
     node_layout(t).height
 }
 
-/// The kind of file from the input folder an input takes ("image" or "audio"), which the app uploads for it.
+/// The kind of file from the input folder a node of this type loads ("image", "audio" or "video"), if it is one of the
+/// nodes that load them.
+pub fn loads(kind: &str) -> Option<&'static str> {
+    match kind {
+        "LoadImage" => Some("image"),
+        "LoadAudio" => Some("audio"),
+        "LoadVideo" => Some("video"),
+        _ => None,
+    }
+}
+
+/// The kind of file from the input folder an input takes ("image", "audio" or "video"), which the app uploads for it.
 pub fn takes_file(i: &pixelago_protocol::InputSpec) -> Option<&'static str> {
     if i.ui.image {
         Some("image")
     } else if i.ui.folder.as_deref() == Some(pixelago_protocol::SOUNDS) {
         Some("audio")
+    } else if i.ui.folder.as_deref() == Some(pixelago_protocol::VIDEOS) {
+        Some("video")
     } else {
         None
     }
@@ -1000,7 +1013,11 @@ pub fn picture_room(t: Option<&NodeTypeSpec>) -> f32 {
     let shows = t.is_some_and(|t| t.inputs.iter().any(|i| i.ui.image));
     if shows {
         (NODE_W - 16.0) * 1.5 + 8.0
-    } else if t.is_some_and(|t| t.inputs.iter().any(|i| takes_file(i) == Some("audio"))) {
+    } else if t.is_some_and(|t| {
+        t.inputs
+            .iter()
+            .any(|i| matches!(takes_file(i), Some("audio" | "video")))
+    }) {
         crate::canvas::PICK_H
     } else if t.is_some_and(|t| values::base_kind(&t.name) == "ShowText") {
         SHOWN_H

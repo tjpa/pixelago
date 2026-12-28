@@ -83,6 +83,14 @@ impl App {
     fn transfer_event(&mut self, e: Event) {
         match e {
             Event::Put { root, path } => {
+                if root == INPUT
+                    && let Some(at) = self.putting.remove(&path)
+                {
+                    self.give_file(at, &path);
+                    let lists = [pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS].map(String::from);
+                    self.shared.want_files.extend(lists);
+                    self.ask_files(true);
+                }
                 self.set_status(&format!("Uploaded {}.", base_of(&path)), false);
                 let b = self.browser_mut(&root);
                 b.sel = [path].into();
@@ -122,6 +130,35 @@ impl App {
             }
             None => false,
         }
+    }
+
+    /// Sends a sound or a video too large for one message in pieces, for the node (of the tab) that loads it. Its name
+    /// there is made from its content, so the same file is sent once.
+    pub(super) fn put_for(&mut self, at: (u64, u32), name: &str, bytes: Vec<u8>) {
+        const END: usize = 1 << 20;
+        let ends = [
+            &bytes[..END.min(bytes.len())],
+            &bytes[bytes.len().saturating_sub(END)..],
+        ]
+        .concat();
+        let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+        let sha = crate::transfers::hex_sha256(&ends);
+        let path = format!("uploads/{}-{:x}.{ext}", &sha[..16], bytes.len());
+        let lists = [pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS];
+        let there = |l: &&str| self.shared.files.get(*l).is_some_and(|f| f.contains(&path));
+        if lists.iter().any(there) {
+            self.give_file(at, &path);
+            self.set_status(&format!("{name} is in the input folder already."), false);
+            return;
+        }
+        self.putting.insert(path.clone(), at);
+        let size = bytes.len() as u64;
+        self.transfers
+            .put(INPUT, &path, size, Source::Bytes(std::sync::Arc::new(bytes)));
+        self.set_status(
+            &format!("Uploading {name}: Inputs in the Files tab shows how far it is."),
+            false,
+        );
     }
 
     /// Whether a file named `name` may be put in `root`, said if not.

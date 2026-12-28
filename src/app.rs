@@ -141,6 +141,8 @@ pub struct App {
     /// uploads waiting for the engine's name: by the number of the message that sent each, the tab and the node to
     /// set
     uploads: HashMap<u64, (u64, u32)>,
+    /// the same for those that go in pieces, by where in the input folder each goes
+    putting: HashMap<String, (u64, u32)>,
     upload_count: u32,
     /// Paint mask: the picture it waits for (tab, Load image node, file), and the editor once open
     mask_wanted: Option<(u64, u32, String)>,
@@ -354,6 +356,7 @@ impl App {
             gallery: Default::default(),
             asked: BTreeSet::new(),
             uploads: HashMap::new(),
+            putting: HashMap::new(),
             upload_count: 0,
             mask_wanted: None,
             mask_editor: None,
@@ -648,23 +651,28 @@ impl App {
                 }
                 return;
             }
-            // a video dropped on a Load audio node is there for its sound; else one Pixelago saved opens the graph that
-            // made it
             let kind = pixelago_protocol::file_kind(name);
-            let sound = pixelago_protocol::is_sound_file(name);
-            let on_audio = pointer
+            let on = pointer
                 .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
-                .is_some_and(|id| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio"));
-            if kind == Some("video") && !(on_audio && sound) {
-                match crate::picture::video_graph(&bytes) {
-                    Some(v) => self.open_made(name, &v, ""),
-                    None => self.set_status(&format!("{name} has no workflow inside."), true),
+                .and_then(|id| self.loads((self.here(), id)));
+            // a video dropped on a Load audio node is there for its sound, and on a Load video node for itself; else one
+            // Pixelago saved opens the graph that made it, and another is for a new Load video node
+            if kind == Some("video") && on != Some("audio") {
+                let made = (on != Some("video"))
+                    .then(|| crate::picture::video_graph(&bytes))
+                    .flatten();
+                if let Some(v) = made {
+                    self.open_made(name, &v, " (drop it on a Load video node to use the video)");
+                } else if pixelago_protocol::is_video_file(name) {
+                    self.upload_file(ctx, name, bytes, "LoadVideo", None, pointer);
+                } else {
+                    self.set_status(&format!("{name}: Load video reads MP4 and MOV files."), true);
                 }
                 return;
             }
             if matches!(kind, Some("audio" | "video")) {
-                match sound {
-                    true => self.upload_file(ctx, name, bytes, None, pointer),
+                match pixelago_protocol::is_sound_file(name) {
+                    true => self.upload_file(ctx, name, bytes, "LoadAudio", None, pointer),
                     false => self.set_status(
                         &format!("{name}: Load audio reads WAV, MP3, FLAC, Ogg Vorbis, M4A, MP4 and MOV files."),
                         true,
@@ -680,14 +688,13 @@ impl App {
                 return;
             };
             // an image Pixelago saved, dropped anywhere but on a Load image node, opens the graph that made it
-            let on_load = pointer
-                .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
-                .is_some_and(|id| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadImage"));
-            if !on_load && let Some(v) = crate::picture::graph(&bytes) {
+            if on != Some("image")
+                && let Some(v) = crate::picture::graph(&bytes)
+            {
                 self.open_made(name, &v, " (drop it on a Load image node to use the image)");
                 return;
             }
-            self.upload_file(ctx, name, bytes, Some(img), pointer);
+            self.upload_file(ctx, name, bytes, "LoadImage", Some(img), pointer);
         }
     }
 
@@ -700,21 +707,19 @@ impl App {
         self.set_status(&format!("Opened the workflow that made {name}{more}."), false);
     }
 
-    /// Uploads an image for the Load image node under `pointer`, else the selected one, else a new one; a sound (no
-    /// `img`) for a Load audio node likewise.
+    /// Uploads a file for the node of type `kind` (one that loads such files) under `pointer`, else the selected one,
+    /// else a new one. `img`: the picture, where it is one.
+    #[allow(clippy::too_many_arguments)]
     fn upload_file(
         &mut self,
         ctx: &egui::Context,
         name: &str,
         bytes: Vec<u8>,
+        kind: &str,
         img: Option<image::DynamicImage>,
         pointer: Option<egui::Pos2>,
     ) {
         {
-            let (kind, title) = match img {
-                Some(_) => ("LoadImage", "Load image"),
-                None => ("LoadAudio", "Load audio"),
-            };
             let is_load = |g: &EGraph, id: u32| g.node(id).is_some_and(|n| n.kind == kind);
             // Where the drop's place is known, the Load image node under it takes the picture, and a drop elsewhere
             // makes a new one; where it isn't, a selected Load image node takes it.
@@ -736,7 +741,8 @@ impl App {
                 Some(id) => id,
                 None => {
                     if !self.cat.contains_key(kind) {
-                        self.set_status(&format!("This engine has no {title} node."), true);
+                        let what = crate::editor::loads(kind).unwrap_or("file");
+                        self.set_status(&format!("This engine has no Load {what} node."), true);
                         return;
                     }
                     let at = self.free_spot(
@@ -771,6 +777,10 @@ impl App {
         bytes: Vec<u8>,
         shown: Option<([usize; 2], &[u8])>,
     ) {
+        if bytes.len() as u64 > files::MAX_UPLOAD && shown.is_none() && self.transfers_supported() {
+            self.put_for((tab, node), name, bytes);
+            return;
+        }
         if bytes.len() as u64 > files::MAX_UPLOAD {
             self.set_status(&format!("{name} is larger than an upload may be (64 MB)."), true);
             return;
@@ -998,17 +1008,14 @@ impl App {
         });
     }
 
-    /// Along the canvas's edges: where a dragged file can go (the Load image or Load audio node under it outlined), and the
+    /// Along the canvas's edges: where a dragged file can go (the node under it that loads such files outlined), and the
     /// problems of the graph as a whole.
     fn canvas_notes(&self, ui: &mut egui::Ui) {
         if let Some(p) = self.drops.over(ui.ctx()) {
             let (t, g) = (&self.tab().canvas, &self.tab().graph);
             if let Some(r) = t
                 .node_at(p, g, &self.cat)
-                .filter(|id| {
-                    g.node(*id)
-                        .is_some_and(|n| matches!(n.kind.as_str(), "LoadImage" | "LoadAudio"))
-                })
+                .filter(|id| g.node(*id).is_some_and(|n| crate::editor::loads(&n.kind).is_some()))
                 .and_then(|id| t.node_screen_rect(id, g, &self.cat))
             {
                 ui.painter().rect_stroke(

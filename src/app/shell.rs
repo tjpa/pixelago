@@ -497,15 +497,14 @@ impl App {
         }
     }
 
-    /// Chooses a picture for the Load image node `at` (its tab, its number), or a sound for a Load audio node, and
-    /// uploads it. In the browser the dialog
+    /// Chooses a picture for the Load image node `at` (its tab, its number), or a sound or a video for a
+    /// node that loads one, and uploads it. In the browser the dialog
     /// answers later: `browser_files` takes what comes.
     pub(super) fn choose_image(&mut self, ctx: &egui::Context, at: (u64, u32)) {
-        let sound = self.takes_sound(at);
-        let kinds: &[&str] = if sound {
-            &pixelago_protocol::SOUND_FILES
-        } else {
-            &crate::picture::EXTENSIONS
+        let (_title, _filter, kinds): (_, _, &[&str]) = match self.loads(at) {
+            Some("audio") => ("Choose a sound", "Sounds", &pixelago_protocol::SOUND_FILES),
+            Some("video") => ("Choose a video", "Videos", &pixelago_protocol::VIDEO_FILES),
+            _ => ("Choose an image", "Images", &crate::picture::EXTENSIONS),
         };
         #[cfg(target_arch = "wasm32")]
         {
@@ -516,8 +515,8 @@ impl App {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = rfd::FileDialog::new()
-            .set_title(if sound { "Choose a sound" } else { "Choose an image" })
-            .add_filter(if sound { "Sounds" } else { "Images" }, kinds)
+            .set_title(_title)
+            .add_filter(_filter, kinds)
             .pick_file()
         {
             let name = path
@@ -531,27 +530,33 @@ impl App {
         }
     }
 
-    /// Whether the node `at` (its tab, its number) loads sounds.
-    fn takes_sound(&self, at: (u64, u32)) -> bool {
-        (self.tabs.iter().find(|t| t.id == at.0))
-            .and_then(|t| t.graph.node(at.1))
-            .is_some_and(|n| n.kind == "LoadAudio")
+    /// The kind of file the node `at` (its tab, its number) loads.
+    pub(super) fn loads(&self, at: (u64, u32)) -> Option<&'static str> {
+        let tab = self.tabs.iter().find(|t| t.id == at.0)?;
+        crate::editor::loads(&tab.graph.node(at.1)?.kind)
     }
 
-    /// The file `name` chosen for the Load image or Load audio node `at`: uploaded for it, if it is a picture (or a
-    /// sound) and the node is still there.
+    /// The file `name` chosen for the node `at`, which loads pictures, sounds or videos: uploaded for it, if it is one
+    /// and the node is still there.
     pub(super) fn take_image(&mut self, ctx: &egui::Context, at: (u64, u32), name: &str, bytes: Vec<u8>) {
         if !self.is_there(at) {
             return;
         }
-        if self.takes_sound(at) {
-            if pixelago_protocol::is_sound_file(name) {
-                self.upload_to(ctx, at.0, at.1, name, bytes, None);
-            } else {
-                self.set_status(
-                    &format!("{name} is not a sound Load audio reads (WAV, MP3, FLAC, Ogg Vorbis, M4A, MP4 or MOV)."),
-                    true,
-                );
+        let media = match self.loads(at) {
+            Some("audio") => Some((
+                pixelago_protocol::is_sound_file(name),
+                "a sound Load audio reads (WAV, MP3, FLAC, Ogg Vorbis, M4A, MP4 or MOV)",
+            )),
+            Some("video") => Some((
+                pixelago_protocol::is_video_file(name),
+                "a video Load video reads (MP4 or MOV)",
+            )),
+            _ => None,
+        };
+        if let Some((read, what)) = media {
+            match read {
+                true => self.upload_to(ctx, at.0, at.1, name, bytes, None),
+                false => self.set_status(&format!("{name} is not {what}."), true),
             }
             return;
         }

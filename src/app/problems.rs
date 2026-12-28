@@ -47,6 +47,9 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
         (Some(code::NO_FILE), Some(i)) if crate::editor::takes_file(i) == Some("audio") => {
             "choose a sound, or drop one on the node".into()
         }
+        (Some(code::NO_FILE), Some(i)) if crate::editor::takes_file(i) == Some("video") => {
+            "choose a video, or drop one on the node".into()
+        }
         (Some(code::NO_FILE), Some(i)) => format!("choose a file for {}", label(i)),
         (Some(code::MISSING_INPUT), Some(i)) if matches!(i.kind, InputKind::Wire { .. }) => {
             format!("connect something to {}", label(i))
@@ -62,6 +65,9 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
         (Some(code::MISSING_FILE), Some(i)) if i.ui.image => format!("{}: choose another image", p.message),
         (Some(code::MISSING_FILE), Some(i)) if crate::editor::takes_file(i) == Some("audio") => {
             format!("{}: choose another sound", p.message)
+        }
+        (Some(code::MISSING_FILE), Some(i)) if crate::editor::takes_file(i) == Some("video") => {
+            format!("{}: choose another video", p.message)
         }
         // (these say which file or input themselves)
         (Some(code::MISSING_FILE | code::UNKNOWN_INPUT), _) => p.message.clone(),

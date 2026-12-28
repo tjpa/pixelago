@@ -2536,16 +2536,21 @@ impl App {
         self.put_file(&folder, path, on, spot, None);
     }
 
-    /// Adds Load image (Load audio for a sound) for the input `path` (a path in the input folder), its file set: the
+    /// Adds Load image (Load audio for a sound, Load video for a video) for the input `path` (a path in the input folder), its file set: the
     /// node `on` takes it if it loads that kind, else a new one goes at `spot` (canvas points; None: where the user is looking).
     pub(super) fn add_input(&mut self, path: &str, on: Option<u32>, spot: Option<Pos2>) {
-        // (a video, for its sound: only where it is dropped on a node that takes one)
+        // (a video, for its sound: only where it is dropped on a node that takes one; else for itself)
         let hears = |id: u32| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio");
         let sound = pixelago_protocol::is_sound_file(path)
             && (pixelago_protocol::file_kind(path) == Some("audio") || on.is_some_and(hears));
         if sound && self.cat.contains_key("LoadAudio") {
             self.shared.want_files.insert(pixelago_protocol::SOUNDS.into());
             self.put_file(pixelago_protocol::SOUNDS, path, on, spot, Some("LoadAudio"));
+            return;
+        }
+        if pixelago_protocol::is_video_file(path) && self.cat.contains_key("LoadVideo") {
+            self.shared.want_files.insert(pixelago_protocol::VIDEOS.into());
+            self.put_file(pixelago_protocol::VIDEOS, path, on, spot, Some("LoadVideo"));
             return;
         }
         if pixelago_protocol::file_kind(path) != Some("image") {

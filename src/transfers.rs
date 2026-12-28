@@ -23,7 +23,10 @@ use pixelago_protocol::{ClientMsg, PIECE};
 use crate::conn::Conn;
 
 /// Where a put's bytes come from.
+#[derive(Clone)]
 pub enum Source {
+    /// held whole (a file dropped on the canvas)
+    Bytes(Arc<Vec<u8>>),
     #[cfg(not(target_arch = "wasm32"))]
     Path(std::path::PathBuf),
     /// a file chosen in the browser, by its number (`webfile::pick_blobs`)
@@ -133,7 +136,7 @@ pub fn name_of(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, b)| b)
 }
 
-fn hex_sha256(b: &[u8]) -> String {
+pub fn hex_sha256(b: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -163,12 +166,23 @@ impl Transfer {
         let len = PIECE.min(self.size - offset);
         self.reading = Some(offset);
         let slot = self.read.clone();
+        let held = move |b: &[u8]| {
+            let piece = b[offset as usize..(offset + len) as usize].to_vec();
+            let sha = hex_sha256(&piece);
+            Ok((piece, sha))
+        };
+        let src = src.clone();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let Source::Path(p) = src;
-            let p = p.clone();
             std::thread::spawn(move || {
                 use std::io::{Read, Seek, SeekFrom};
+                let p = match src {
+                    Source::Path(p) => p,
+                    Source::Bytes(b) => {
+                        slot.lock().unwrap().push((offset, held(&b)));
+                        return wake();
+                    }
+                };
                 let got = (|| {
                     let mut f = std::fs::File::open(&p)?;
                     f.seek(SeekFrom::Start(offset))?;
@@ -187,8 +201,13 @@ impl Transfer {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let Source::Blob(h) = src;
-            let h = *h;
+            let h = match src {
+                Source::Blob(h) => h,
+                Source::Bytes(b) => {
+                    slot.lock().unwrap().push((offset, held(&b)));
+                    return wake();
+                }
+            };
             wasm_bindgen_futures::spawn_local(async move {
                 let got = crate::webfile::read(h, offset, len).await.map(|b| {
                     let s = hex_sha256(&b);
