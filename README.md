@@ -55,7 +55,8 @@ The first time it starts, Pixelago:
 
 ## Building it yourself
 
-You need Rust 1.93 or newer, and both repositories side by side:
+You need Rust 1.95 or newer (rustup fetches the right version by itself), and both repositories side by side. On Linux
+you also need ALSA's development files (`libasound2-dev` on Debian and Ubuntu).
 
 ```sh
 git clone https://github.com/tjpa/pixelago-engine

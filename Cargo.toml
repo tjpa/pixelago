@@ -21,6 +21,11 @@ serde_json = "1.0.154"
 sha2 = "0.11.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# (a video in the viewer, clip.rs: H.264 pictures, AAC sound, and the sound device)
+cpal = "0.18.2"
+oxideav-core = "0.3.0"
+oxideav-h264 = "0.2.3"
+symphonia = { version = "0.6.1", default-features = false, features = ["aac"] }
 notify-rust = "4.19.0"
 # native file dialogs (the desktop portal over D-Bus)
 rfd = "0.16"

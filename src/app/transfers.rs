@@ -102,7 +102,7 @@ impl App {
             Event::Got { .. } => {}
             Event::Failed { name, why } => self.set_status(&format!("{name}: {why}"), true),
             #[cfg(not(target_arch = "wasm32"))]
-            Event::Play { at } => self.play_outside(&at),
+            Event::Play { path, at } => self.play_file(&path, &at),
             #[cfg(target_arch = "wasm32")]
             Event::Play { path, bytes } => self.play_here(&path, bytes),
             Event::PlayFailed { path, why } => self.play_failed(&path, why),

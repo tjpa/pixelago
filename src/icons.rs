@@ -78,6 +78,14 @@ pub enum Icon {
     Clear,
     /// a triangle pointing right
     Play,
+    /// two upright bars
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Pause,
+    /// a loudspeaker, waves coming from it
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Loud,
+    /// a loudspeaker and an x
+    Silent,
 }
 
 /// The mark on a video's first frame: a white triangle on a dark disc of radius `r`.
@@ -259,6 +267,31 @@ pub fn paint(p: &egui::Painter, at: Pos2, icon: Icon, color: Color32, size: f32)
         Icon::Play => {
             let t = [vec2(-4.0, -6.0), vec2(6.0, 0.0), vec2(-4.0, 6.0)].map(|v| c + v);
             out.push(Shape::closed_line(t.to_vec(), s));
+        }
+        Icon::Pause => {
+            for x in [-3.0, 3.0] {
+                out.push(Shape::line_segment([c + vec2(x, -5.5), c + vec2(x, 5.5)], s));
+            }
+        }
+        Icon::Loud | Icon::Silent => {
+            let body = [
+                (-6.5, -2.5),
+                (-4.0, -2.5),
+                (-0.5, -5.5),
+                (-0.5, 5.5),
+                (-4.0, 2.5),
+                (-6.5, 2.5),
+            ];
+            out.push(Shape::closed_line(body.map(|(x, y)| c + vec2(x, y)).to_vec(), s));
+            if icon == Icon::Silent {
+                out.push(Shape::line_segment([c + vec2(2.5, -2.0), c + vec2(6.5, 2.0)], s));
+                out.push(Shape::line_segment([c + vec2(2.5, 2.0), c + vec2(6.5, -2.0)], s));
+            } else {
+                for r in [3.0, 6.0f32] {
+                    let arc = (-3..=3).map(|k| c + vec2(0.5, 0.0) + r * egui::Vec2::angled(k as f32 * 0.28));
+                    out.push(Shape::line(arc.collect(), s));
+                }
+            }
         }
         Icon::Expand => {
             // a diagonal, each end an arrowhead in a corner: top right and bottom left

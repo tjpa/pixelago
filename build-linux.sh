@@ -98,8 +98,8 @@ Install:  ./install.sh          (or run ./usr/bin/pixelago directly)
 Remove:   rm -r ~/.local/share/pixelago/app ~/.local/bin/pixelago ~/.local/share/applications/pixelago.desktop
 
 Needs: glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later), an NVIDIA GPU with driver 580 or newer,
-and an X11 or Wayland desktop. NVIDIA's CUDA 13 libraries are used if installed; if not, the app offers to fetch them
-(about 460 MB) into ~/.local/share/pixelago/cuda-13.
+an X11 or Wayland desktop, and ALSA's library (libasound.so.2, which desktops come with). NVIDIA's CUDA 13 libraries
+are used if installed; if not, the app offers to fetch them (about 460 MB) into ~/.local/share/pixelago/cuda-13.
 
 At first start the app asks where to keep its models: a new folder, or a models folder you already have. It downloads
 models as you need them. It starts its engine when none answers and stops it when it quits. Images go to ~/Pictures/Pixelago; graphs and inputs to ~/.local/share/pixelago.

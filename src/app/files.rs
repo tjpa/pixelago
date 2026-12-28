@@ -2455,10 +2455,7 @@ impl App {
     pub(super) fn drop_on(&mut self, root: &str, at: Option<Pos2>) -> bool {
         let b = self.browser_mut(root);
         let on = at.is_some_and(|p| b.area.is_some_and(|r| r.contains(p)));
-        if !on || self.files.write != Some(true) || !self.files_supported() {
-            return false;
-        }
-        true
+        on && self.files.write == Some(true) && self.files_supported()
     }
 
     /// The folder files dropped on Inputs go into: the grid's, else the top.

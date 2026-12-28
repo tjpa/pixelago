@@ -1010,9 +1010,7 @@ pub fn layout_of(n: &ENode, t: Option<&NodeTypeSpec>, pic: Option<&Picture>, sho
         for v in &mut l.wires {
             v.1 = y;
         }
-        for o in &mut l.outs {
-            *o = y;
-        }
+        l.outs.fill(y);
         l.values.clear();
         l.height = HEADER_H;
         return l;

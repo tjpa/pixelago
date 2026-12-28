@@ -769,10 +769,9 @@ impl EGraph {
         }
         let min = part.nodes.iter().fold(pos2(f32::MAX, f32::MAX), |m, n| m.min(n.pos));
         let d = at - min;
-        let mut next = self.next_id();
         let mut map = HashMap::new();
         let mut ids = vec![];
-        for n in part.nodes {
+        for (next, n) in (self.next_id()..).zip(part.nodes) {
             map.insert(n.id, next);
             ids.push(next);
             self.nodes.push(ENode {
@@ -780,17 +779,14 @@ impl EGraph {
                 pos: n.pos + d,
                 ..n
             });
-            next += 1;
         }
         let mut dots = HashMap::new();
-        let mut next_dot = self.next_reroute_id();
-        for r in part.reroutes {
+        for (next_dot, r) in (self.next_reroute_id()..).zip(part.reroutes) {
             dots.insert(r.id, next_dot);
             self.reroutes.push(Reroute {
                 id: next_dot,
                 pos: r.pos + d,
             });
-            next_dot += 1;
         }
         for w in part.wires {
             if let (Some(a), Some(b)) = (map.get(&w.from.0), map.get(&w.to.0)) {

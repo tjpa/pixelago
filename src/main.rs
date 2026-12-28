@@ -8,6 +8,8 @@ mod app;
 #[cfg(not(target_arch = "wasm32"))]
 mod bundle;
 mod canvas;
+#[cfg(not(target_arch = "wasm32"))]
+mod clip;
 mod conn;
 #[cfg(not(target_arch = "wasm32"))]
 mod cuda_fetch;

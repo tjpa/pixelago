@@ -84,6 +84,14 @@ impl Sec {
                 "Runs",
                 "Change seeds before each run",
                 "Tell me when a run ends while Pixelago is in the background",
+                #[cfg(not(target_arch = "wasm32"))]
+                "Videos",
+                #[cfg(not(target_arch = "wasm32"))]
+                "Play videos in",
+                #[cfg(not(target_arch = "wasm32"))]
+                "Pixelago",
+                #[cfg(not(target_arch = "wasm32"))]
+                "The system's video player",
                 "Panels",
                 "Panel widths",
                 "Reset",
@@ -508,6 +516,26 @@ impl App {
                     ui.checkbox(&mut s.system_title_bar, name)
                         .on_hover_text("The desktop's title bar and buttons instead of Pixelago's minimise, maximise and close in its top bar. Applies when Pixelago next starts.");
                 });
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let g = "Videos";
+            let name = "Play videos in";
+            let places = [(false, "Pixelago"), (true, "The system's video player")];
+            if hit(q, g, name) || places.iter().any(|p| hit(q, g, p.1)) {
+                theme::section(ui, g);
+                row_choices(ui, name, |ui| {
+                    for (outside, name) in places {
+                        if ui.add(theme::selectable(s.videos_outside == outside, name)).clicked() {
+                            s.videos_outside = outside;
+                        }
+                    }
+                });
+                note(
+                    ui,
+                    "Pixelago plays H.264, which is what Save video makes. Any other video opens in the system's player.",
+                );
             }
         }
         let g = "Templates";

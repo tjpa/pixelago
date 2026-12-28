@@ -1,6 +1,8 @@
 # Building Pixelago
 
-You need Rust 1.93 or newer, and both repositories side by side, because the app uses the engine's protocol crate:
+You need Rust 1.95 or newer (rustup fetches the version in `rust-toolchain.toml` by itself), and both repositories side
+by side, because the app uses the engine's protocol crate. On Linux you also need ALSA's development files
+(`libasound2-dev` on Debian and Ubuntu), for the sound of videos.
 
 ```
 pixelago-engine/
@@ -21,7 +23,7 @@ Unlike the packaged app, this build has no engine inside. Start one yourself fir
 ## The browser version
 
 ```sh
-rustup target add wasm32-unknown-unknown
+rustup target add wasm32-unknown-unknown           # run it in this folder: it is for the version pinned here
 cargo install wasm-bindgen-cli --version 0.2.130   # must match the version in Cargo.lock
 ./build-web.sh
 ```
@@ -81,6 +83,7 @@ PIXELAGO_OPEN=<workflow.json> PIXELAGO_AUTORUN=1 PIXELAGO_SCREENSHOT=<shot.png> 
 | `src/canvas.rs`, `src/canvas/` | the node canvas: drawing and input |
 | `src/editor.rs`, `src/editor/` | the workflow being edited and what a run sends |
 | `src/conn.rs` | the connection to the engine |
+| `src/clip.rs`, `src/clip/` | playing a video: its pictures, its sound and the clock they share |
 | `src/engine_proc.rs`, `src/bundle.rs` | starting the engine that comes with the app |
 | `src/theme.rs` | colours, type and controls ([DESIGN.md](../DESIGN.md) explains them) |
 | `templates/` | the built-in templates and their images |

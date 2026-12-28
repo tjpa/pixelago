@@ -53,7 +53,7 @@ impl MaskEditor {
         h: usize,
         rgba: Vec<u8>,
     ) -> MaskEditor {
-        let mask: Vec<u8> = rgba.chunks_exact(4).map(|p| 255 - p[3]).collect();
+        let mask: Vec<u8> = rgba.as_chunks::<4>().0.iter().map(|p| 255 - p[3]).collect();
         let picture = ctx.load_texture(
             "mask editor picture",
             picture_image(ctx, w, h, &rgba),
@@ -197,7 +197,7 @@ impl MaskEditor {
     /// The picture with the mask as its alpha (painted pixels transparent), as a PNG.
     fn png(&self) -> Result<Vec<u8>, String> {
         let mut out = self.rgba.clone();
-        for (p, m) in out.chunks_exact_mut(4).zip(&self.mask) {
+        for (p, m) in out.as_chunks_mut::<4>().0.iter_mut().zip(&self.mask) {
             p[3] = 255 - m;
         }
         let mut png = Vec::new();
@@ -279,7 +279,7 @@ impl App {
                         let stem = stem.rsplit_once('.').map_or(stem, |s| s.0);
                         let name = format!("{stem}-mask.png");
                         let mut rgba = m.rgba;
-                        for (p, v) in rgba.chunks_exact_mut(4).zip(&m.mask) {
+                        for (p, v) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&m.mask) {
                             p[3] = 255 - v;
                         }
                         self.upload_to(ctx, m.tab, m.node, &name, png, Some(([m.w, m.h], &rgba)));
@@ -442,7 +442,12 @@ fn painting(ui: &mut egui::Ui, m: &mut MaskEditor) {
 
 /// The picture's texture: `rgba` (`w` x `h`) made opaque, shrunk to the GPU's largest texture if past it.
 fn picture_image(ctx: &egui::Context, w: usize, h: usize, rgba: &[u8]) -> egui::ColorImage {
-    let opaque: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let opaque: Vec<u8> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2], 255])
+        .collect();
     super::texture_image(ctx, [w, h], &opaque)
 }
 

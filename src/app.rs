@@ -1121,7 +1121,6 @@ impl eframe::App for App {
         self.file_windows(ctx);
         self.file_manager_windows(ctx);
         self.transfers_frame(ctx, now);
-        #[cfg(target_arch = "wasm32")]
         self.player_frame(ctx);
         self.fetch_window(ctx);
         self.menu_windows(ctx);

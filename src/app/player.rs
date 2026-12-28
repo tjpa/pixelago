@@ -1,9 +1,10 @@
 //! Playing a saved video: opened from a node's picture, the Inputs and Outputs browsers, or a run in Queue. Its file is
 //! got from the engine first (`crate::transfers`).
 //!
-//! In the browser it plays in the viewer, by the page's own `<video>` (`crate::webvideo`), with its sound. The native
-//! app has no video decoder: the file goes into a folder of the cache, and the program the desktop has for videos opens
-//! it.
+//! It plays in the viewer, with its sound: in the browser by the page's own `<video>` (`crate::webvideo`), in the native
+//! app by its own player (`crate::clip`). The native app puts the file into a folder of the cache, and gives it to the
+//! program the desktop has for videos where the preferences say so, or where it is of a kind its own player does not
+//! play.
 
 use egui::{RichText, vec2};
 use pixelago_protocol::Feature;
@@ -14,11 +15,20 @@ use super::viewer::{Clip, Viewer};
 use crate::theme;
 use crate::transfers::Sink;
 
-/// Whether videos play in this app (not in another program).
-pub(super) const HERE: bool = cfg!(target_arch = "wasm32");
+/// What plays a video in the viewer.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) type Playing = crate::clip::Player;
+#[cfg(target_arch = "wasm32")]
+pub(super) struct Playing;
 
-/// Where the native app puts the files it gives to the desktop's video player, and how long they stay (one may still
-/// be open in it).
+#[cfg(target_arch = "wasm32")]
+impl Playing {
+    pub fn toggle(&self) {
+        crate::webvideo::toggle();
+    }
+}
+
+/// How long the native app keeps the files of videos played (one may still be open in the desktop's player).
 #[cfg(not(target_arch = "wasm32"))]
 const KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
@@ -38,6 +48,11 @@ fn forget_old(dir: &std::path::Path, kept: std::time::Duration) {
 }
 
 impl App {
+    /// Whether videos play in this app (not in another program).
+    pub(super) fn plays_here(&self) -> bool {
+        cfg!(target_arch = "wasm32") || !self.shell.settings.videos_outside
+    }
+
     /// Whether the engine can answer with a picture for the file `name`: any image, and a video from protocol 25.
     pub(super) fn has_picture(&self, name: &str) -> bool {
         pixelago_protocol::file_kind(name) != Some("video")
@@ -72,7 +87,7 @@ impl App {
             self.set_status(&format!("{file} is being downloaded: play it once it is here."), true);
             return;
         }
-        if HERE {
+        if self.plays_here() {
             let v = self.viewer_on(format!("{folder}/{name}"));
             v.clear();
             v.video = Some(Clip::Loading(0.0));
@@ -81,9 +96,22 @@ impl App {
         }
     }
 
-    /// The video is here: the desktop's own player opens it.
+    /// The video `path` (in its folder) is here, at `at`: it plays in the viewer, if that still waits for it, or in the
+    /// desktop's own player.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn play_outside(&mut self, at: &std::path::Path) {
+    pub(super) fn play_file(&mut self, path: &str, at: &std::path::Path) {
+        if !self.plays_here() {
+            return self.play_outside(at, None);
+        }
+        let Some(v) = self.viewer.as_mut().filter(|v| v.waits_for(path)) else {
+            return;
+        };
+        v.video = Some(Clip::Here(at.into()));
+    }
+
+    /// The video is here: the desktop's own player opens it. `why`: this app's does not play it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn play_outside(&mut self, at: &std::path::Path, why: Option<&str>) {
         let name = at.file_name().unwrap_or_default().to_string_lossy().to_string();
         // (never anything but a video: what else a file is, a desktop might run)
         if pixelago_protocol::file_kind(&name) != Some("video") {
@@ -91,7 +119,10 @@ impl App {
             return;
         }
         match crate::dirs::open(at) {
-            Ok(()) => self.set_status(&format!("Opened {name} in your video player."), false),
+            Ok(()) => {
+                let why = why.map_or(String::new(), |w| format!(" Pixelago does not play it: {w}."));
+                self.set_status(&format!("Opened {name} in your video player.{why}"), false)
+            }
             Err(e) => self.set_status(&format!("Cannot open a video player: {e}"), true),
         }
     }
@@ -103,7 +134,7 @@ impl App {
             && v.waits_for(path)
         {
             crate::webvideo::show(&bytes, path);
-            v.video = Some(Clip::Playing);
+            v.video = Some(Clip::Playing(Playing));
         }
     }
 
@@ -134,7 +165,7 @@ impl App {
             }
             Some(crate::webvideo::Said::Failed) => {
                 if let Some(v) = &mut self.viewer
-                    && v.video == Some(Clip::Playing)
+                    && matches!(v.video, Some(Clip::Playing(_)))
                 {
                     v.video = Some(Clip::Failed(
                         "This browser cannot play this video. Download it to play it in another program.".into(),
@@ -143,25 +174,47 @@ impl App {
             }
             _ => {}
         }
-        let waited = match &mut self.viewer {
-            Some(v) => {
-                if v.video != Some(Clip::Playing) {
-                    crate::webvideo::hide();
-                }
-                // (its path in the folder, the folder left out)
-                let path = v.path.split_once('/').map(|p| p.1.to_string());
-                if let (Some(Clip::Loading(part)), Some(path)) = (&mut v.video, &path) {
-                    *part = self.transfers.played_part(path);
-                    Some(path.clone())
-                } else {
-                    None
+        if !(self.viewer.as_ref()).is_some_and(|v| matches!(v.video, Some(Clip::Playing(_)))) {
+            crate::webvideo::hide();
+        }
+        self.plays_awaited();
+    }
+
+    /// Each frame: what the player in the viewer has come to, and no video on its way that the viewer does not show.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn player_frame(&mut self, ctx: &egui::Context) {
+        let volume = self.shell.settings.video_volume;
+        let failed = self.viewer.as_mut().and_then(|v| {
+            if let Some(Clip::Here(at)) = &v.video {
+                match crate::clip::Player::open(at, ctx, volume) {
+                    Ok(p) => v.video = Some(Clip::Playing(p)),
+                    Err(why) => return Some((at.clone(), why)),
                 }
             }
-            None => {
-                crate::webvideo::hide();
-                None
+            match &mut v.video {
+                Some(Clip::Playing(p)) => p.frame(ctx).err().map(|why| (p.path().to_path_buf(), why)),
+                _ => None,
             }
-        };
+        });
+        if let Some((at, why)) = failed {
+            self.viewer = None;
+            self.play_outside(&at, Some(&why));
+        }
+        if self.plays_here() {
+            self.plays_awaited();
+        }
+    }
+
+    /// How much of the video the viewer waits for is here; one it does not wait for any more is not got.
+    fn plays_awaited(&mut self) {
+        let mut waited = None;
+        if let Some(v) = &mut self.viewer
+            && let (Some(Clip::Loading(part)), Some((_, path))) = (&mut v.video, v.path.split_once('/'))
+        {
+            // (its path in the folder, the folder left out)
+            *part = self.transfers.played_part(path);
+            waited = Some(path.to_string());
+        }
         self.transfers.forget_plays(waited.as_deref());
     }
 }
@@ -173,16 +226,23 @@ impl Viewer {
     }
 }
 
-/// The video's place in the viewer's `view`: the page's player over it, or what is said until it plays.
-pub(super) fn video_ui(ui: &egui::Ui, v: &Viewer, view: egui::Rect) {
+/// The video's place in the viewer's `view`: its player, or what is said until it plays. Answers whether the volume was
+/// set, to be kept.
+pub(super) fn video_ui(ui: &mut egui::Ui, v: &mut Viewer, view: egui::Rect, volume: &mut f32) -> bool {
     // (clear of the arrows at the sides, and of the status line at the foot)
     let at = view.shrink2(vec2(48.0, 0.0)).with_max_y(view.bottom() - 28.0);
-    let said = match &v.video {
+    let said = match &mut v.video {
         #[cfg(target_arch = "wasm32")]
-        Some(Clip::Playing) => return crate::webvideo::place(at, ui.ctx().zoom_factor()),
-        Some(Clip::Loading(part)) => format!("Loading… {:.0}%", part * 100.0),
+        Some(Clip::Playing(_)) => {
+            let _ = volume;
+            crate::webvideo::place(at, ui.ctx().zoom_factor());
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(Clip::Playing(p)) => return playing_ui(ui, p, at, volume),
+        Some(Clip::Loading(part)) => format!("Loading… {:.0}%", *part * 100.0),
         Some(Clip::Failed(why)) => why.clone(),
-        _ => return,
+        _ => return false,
     };
     let g = egui::WidgetText::from(RichText::new(said).size(13.5).color(theme::text_body())).into_galley(
         ui,
@@ -191,6 +251,128 @@ pub(super) fn video_ui(ui: &egui::Ui, v: &Viewer, view: egui::Rect) {
         egui::TextStyle::Body,
     );
     ui.painter().galley(at.center() - g.size() / 2.0, g, theme::text_body());
+    false
+}
+
+/// The height of the row under a video.
+#[cfg(not(target_arch = "wasm32"))]
+const ROW: f32 = 36.0;
+
+/// A time as minutes and seconds.
+#[cfg(not(target_arch = "wasm32"))]
+fn clock(t: f64) -> String {
+    let s = t as u64;
+    match s / 3600 {
+        0 => format!("{}:{:02}", s / 60, s % 60),
+        h => format!("{h}:{:02}:{:02}", s / 60 % 60, s % 60),
+    }
+}
+
+/// The picture of a video that plays, and under it: play or stop, where it is, and how loud.
+#[cfg(not(target_arch = "wasm32"))]
+fn playing_ui(ui: &mut egui::Ui, p: &mut Playing, at: egui::Rect, volume: &mut f32) -> bool {
+    use crate::icons::{Icon, paint};
+    use egui::{Rect, Sense, Vec2, pos2};
+    let room = at.with_max_y(at.bottom() - ROW);
+    let size = p.picture().map_or(Vec2::ZERO, |t| t.size_vec2());
+    // (as large as there is room for, like the browser's; a small one no larger than it is)
+    let ppp = ui.ctx().pixels_per_point();
+    let zoom = ((room.width() / size.x).min(room.height() / size.y)).min(1.0 / ppp);
+    let shown = if size == Vec2::ZERO {
+        room
+    } else {
+        Rect::from_center_size(room.center(), size * zoom)
+    };
+    if let Some(t) = p.picture() {
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        ui.painter().image(t.id(), shown, whole, egui::Color32::WHITE);
+        if ui.interact(shown, ui.id().with("video"), Sense::click()).clicked() {
+            p.toggle();
+        }
+    }
+    let wide = shown.width().clamp(420.0f32.min(at.width()), at.width());
+    let row = Rect::from_center_size(pos2(at.center().x, shown.bottom() + ROW / 2.0 + 2.0), vec2(wide, ROW));
+    // (a press beside its controls is not one beside the video)
+    ui.interact(row, ui.id().with("video row"), Sense::click_and_drag());
+    let mut ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let ui = &mut ui;
+    let button = |ui: &mut egui::Ui, icon: Icon, tip: &str| {
+        let (r, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+        let color = if resp.hovered() {
+            theme::text()
+        } else {
+            theme::text_body()
+        };
+        paint(ui.painter(), r.center(), icon, color, 16.0);
+        resp.on_hover_text(tip).clicked()
+    };
+    let (icon, tip) = if p.plays() {
+        (Icon::Pause, "Pause (Space)")
+    } else {
+        (Icon::Play, "Play (Space)")
+    };
+    if button(ui, icon, tip) {
+        p.toggle();
+    }
+    let length = p.length();
+    let now = p.held.map_or_else(|| p.now(), |h| h.0);
+    let time = format!("{} / {}", clock(now), clock(length));
+    ui.label(RichText::new(time).monospace().size(12.0).color(theme::text_body()));
+    // (what stands right of the slider: the loudspeaker and its own slider)
+    let right = if p.has_sound() {
+        28.0 + 70.0 + 3.0 * ui.spacing().item_spacing.x
+    } else {
+        0.0
+    };
+    ui.spacing_mut().slider_width = (ui.available_width() - right - ui.spacing().item_spacing.x).max(40.0);
+    let mut t = now;
+    let r = ui.add(
+        egui::Slider::new(&mut t, 0.0..=length)
+            .show_value(false)
+            .trailing_fill(true),
+    );
+    if r.drag_started() || (r.changed() && p.held.is_none()) {
+        p.held = Some((t, p.plays()));
+        p.play(false);
+    }
+    if r.changed() {
+        p.held = p.held.map(|h| (t, h.1));
+        p.seek(t);
+    }
+    if !r.dragged()
+        && let Some((_, played)) = p.held.take()
+    {
+        p.play(played);
+    }
+    if !p.has_sound() {
+        if let Some(why) = p.no_sound() {
+            ui.label("").on_hover_text(why);
+        }
+        return false;
+    }
+    let was = *volume;
+    let (icon, tip) = if was > 0.0 {
+        (Icon::Loud, "Mute")
+    } else {
+        (Icon::Silent, "Unmute")
+    };
+    if button(ui, icon, tip) {
+        *volume = if was > 0.0 { 0.0 } else { 1.0 };
+    }
+    ui.spacing_mut().slider_width = 70.0;
+    let clicked = *volume != was;
+    let slider = egui::Slider::new(volume, 0.0..=1.0);
+    let r = ui.add(slider.show_value(false).trailing_fill(true));
+    let set = clicked || r.drag_stopped() || (r.changed() && !r.dragged());
+    r.on_hover_text("Volume");
+    if *volume != was {
+        p.set_volume(*volume);
+    }
+    set
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -236,9 +418,50 @@ mod tests {
             (t.root.as_str(), t.path.as_str(), t.play),
             ("output", "clips/a_1.mp4", true)
         );
-        assert!(a.viewer.is_none(), "it plays in another program");
+        let waits = |a: &App| a.viewer.as_ref().is_some_and(|v| v.waits_for("clips/a_1.mp4"));
+        assert!(waits(&a), "the viewer is open for it");
         a.view_node(3);
         assert_eq!(a.transfers.list.len(), 1, "asked for once");
+    }
+
+    /// The preference sends videos to the desktop's player, and the viewer stays shut.
+    #[test]
+    fn videos_can_play_in_another_program() {
+        let mut a = app();
+        (a.connected, a.protocol) = (true, pixelago_protocol::PROTOCOL);
+        a.shell.settings.videos_outside = true;
+        a.play_video("output", "a.mp4");
+        assert!(a.viewer.is_none() && a.transfers.list[0].play);
+        a.player_frame(&egui::Context::default());
+        assert_eq!(a.transfers.list.len(), 1, "it still comes");
+        assert_eq!(a.tab().status, "Opening a.mp4…");
+    }
+
+    /// Here, it plays in the viewer that waits for it, and in no other.
+    #[test]
+    fn a_video_plays_in_the_viewer() {
+        let (ctx, mut a) = (egui::Context::default(), app());
+        (a.connected, a.protocol) = (true, pixelago_protocol::PROTOCOL);
+        let file = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/video/steps.mp4"));
+        a.play_video("output", "a.mp4");
+        a.play_file("b.mp4", file);
+        a.player_frame(&ctx);
+        assert!(a.viewer.as_ref().unwrap().waits_for("a.mp4"));
+        a.play_file("a.mp4", file);
+        a.player_frame(&ctx);
+        assert!(matches!(a.viewer.as_ref().unwrap().video, Some(Clip::Playing(_))));
+        // (closed: one that comes after is not opened)
+        a.viewer = None;
+        a.play_file("a.mp4", file);
+        assert!(a.viewer.is_none());
+    }
+
+    #[test]
+    fn times_are_minutes_and_seconds() {
+        assert_eq!(
+            [0.0, 9.99, 65.0, 3725.0].map(clock),
+            ["0:00", "0:09", "1:05", "1:02:05"]
+        );
     }
 
     /// One that fails is forgotten, not left among the downloads; one being downloaded is not got twice.

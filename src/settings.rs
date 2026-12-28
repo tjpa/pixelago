@@ -116,6 +116,10 @@ pub struct Settings {
     pub sel_toolbar: bool,
     /// A desktop notification when a run ends while the app is in the background.
     pub notify: bool,
+    /// Videos open in the desktop's own video player, not in the viewer (native).
+    pub videos_outside: bool,
+    /// How loud the viewer plays a video, 0 to 1 (native).
+    pub video_volume: f32,
     /// The environment chosen (its name in the engine's variables library; empty: none).
     pub environment: String,
     /// The right sidebar's tab ("properties", "image", "queue", "gallery", "json") and whether it is open.
@@ -227,6 +231,8 @@ impl Default for Settings {
             prefs_section: "interface".into(),
             sel_toolbar: true,
             notify: true,
+            videos_outside: false,
+            video_volume: 1.0,
             environment: String::new(),
             theme: "grey".into(),
             keys: Default::default(),
@@ -248,6 +254,7 @@ impl Settings {
     /// Values brought into their ranges (a hand-edited file may hold anything).
     pub fn clamped(mut self) -> Settings {
         self.ui_scale = self.ui_scale.clamp(0.75, 2.0);
+        self.video_volume = self.video_volume.clamp(0.0, 1.0);
         self.zoom_sensitivity = self.zoom_sensitivity.clamp(0.25, 4.0);
         self.right_width = self.right_width.clamp(SIDEBAR_MIN, 1600.0);
         self.left_width = self.left_width.clamp(SIDEBAR_MIN, 1600.0);

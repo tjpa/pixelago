@@ -63,9 +63,9 @@ To get a different image each time, set the seed to change after each run.
 
 - **See an image at full size:** double-click it on its node, or point at it and press the arrows icon. Scroll to zoom,
   drag to move, and press **Esc** to close. The left and right arrow keys go through your recent images.
-- **Play a video:** double-click it on its **Save video** node or in **Outputs**, or click it in **Queue**. In the
-  browser it plays in Pixelago, with **Space** to stop and start it; the app for your computer opens it in your video
-  player.
+- **Play a video:** double-click it on its **Save video** node or in **Outputs**, or click it in **Queue**. It plays
+  in Pixelago, over and over; **Space** stops and starts it. To use your own video player, choose it in **Preferences >
+  Interface > Videos**. In the app for your computer, a video that isn't H.264 always opens there.
 - **See an image's size:** it is under the image on **Load image**, **Save image** and **Compare images**.
 - **Compare two images:** add a **Compare images** node, wire an image to each input and run. Move the pointer over the
   result to slide between them, or double-click it to compare them at full size. It saves nothing.

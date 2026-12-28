@@ -60,12 +60,13 @@ struct Other {
 }
 
 /// Where a video in the viewer is.
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(super) enum Clip {
     /// on its way: the part of it here, 0 to 1
     Loading(f32),
-    Playing,
+    /// here, in this file: about to play
+    #[cfg(not(target_arch = "wasm32"))]
+    Here(std::path::PathBuf),
+    Playing(super::player::Playing),
     Failed(String),
 }
 
@@ -480,9 +481,9 @@ impl App {
         }
     }
 
-    /// The recent runs' images (names in the output folder), newest first; in the browser, their videos too.
+    /// The recent runs' images (names in the output folder), newest first; where videos play in the viewer, theirs too.
     fn recent_images(&self) -> Vec<String> {
-        let videos = |r: &pixelago_protocol::RunSummary| match super::player::HERE {
+        let videos = |r: &pixelago_protocol::RunSummary| match self.plays_here() {
             true => r.videos.clone(),
             false => vec![],
         };
@@ -512,9 +513,10 @@ impl App {
             if hit(Key::ArrowRight) {
                 ask = Some(Ask::Older);
             }
-            #[cfg(target_arch = "wasm32")]
-            if hit(Key::Space) && v.video.is_some() {
-                crate::webvideo::toggle();
+            if hit(Key::Space)
+                && let Some(Clip::Playing(p)) = &v.video
+            {
+                p.toggle();
             }
             if hit(Key::Num0) {
                 (v.zoom, v.pan) = (None, Vec2::ZERO);
@@ -573,6 +575,7 @@ impl App {
         let Some(v) = &mut self.viewer else { return };
         let here = place(&v.path, &names);
         let mut asks = Vec::new();
+        let mut volume_set = false;
         let screen = ctx.content_rect();
         let area = egui::Area::new(egui::Id::new("image viewer"))
             .order(egui::Order::Foreground)
@@ -586,7 +589,7 @@ impl App {
                     if resp.clicked() {
                         asks.push(Ask::Close);
                     }
-                    super::player::video_ui(ui, v, view);
+                    volume_set = super::player::video_ui(ui, v, view, &mut self.shell.settings.video_volume);
                     None
                 } else {
                     v.moved(ui, &resp, view)
@@ -633,6 +636,9 @@ impl App {
                 }
             });
         ctx.move_to_top(area.response.layer_id);
+        if volume_set {
+            self.store_settings();
+        }
         for a in asks {
             self.viewer_do(a);
         }

@@ -111,10 +111,10 @@ pub enum Event {
     },
     /// got whole, to be played: natively where it was written, in the browser its bytes
     Play {
+        /// (in its folder)
+        path: String,
         #[cfg(not(target_arch = "wasm32"))]
         at: std::path::PathBuf,
-        #[cfg(target_arch = "wasm32")]
-        path: String,
         #[cfg(target_arch = "wasm32")]
         bytes: Vec<u8>,
     },
@@ -300,7 +300,6 @@ impl Transfers {
     }
 
     /// How far the file being got to be played has come, 0 to 1.
-    #[cfg(target_arch = "wasm32")]
     pub fn played_part(&self, path: &str) -> f32 {
         let t = self.list.iter().find(|t| t.play && t.path == path);
         t.map_or(0.0, |t| t.done as f32 / t.size.max(1) as f32)
@@ -312,7 +311,6 @@ impl Transfers {
     }
 
     /// Forgets the files being got to be played, but for `path`.
-    #[cfg(target_arch = "wasm32")]
     pub fn forget_plays(&mut self, but: Option<&str>) {
         self.list.retain(|t| !t.play || but == Some(t.path.as_str()));
     }
@@ -516,7 +514,10 @@ impl Transfers {
         }
         match finish_get(&mut t) {
             #[cfg(not(target_arch = "wasm32"))]
-            Ok(to) if t.play => Some(Event::Play { at: to.into() }),
+            Ok(to) if t.play => Some(Event::Play {
+                path: t.path,
+                at: to.into(),
+            }),
             Ok(to) => Some(Event::Got { to }),
             Err(why) => {
                 self.list.insert(i, t);
