@@ -469,12 +469,13 @@ fn chevron(p: &egui::Painter, c: Pos2, open: bool, color: Color32) {
 }
 
 /// The model folders, in the order a pipeline uses them.
-pub(super) const MODEL_FOLDERS: [&str; 5] = [
+pub(super) const MODEL_FOLDERS: [&str; 6] = [
     "diffusion_models",
     "text_encoders",
     "vae",
     "latent_upscale_models",
     "loras",
+    "model_patches",
 ];
 
 /// The order of a folder's entries: those named in `first` (top-level folders) in its order, then folders, then
@@ -3097,6 +3098,7 @@ mod tests {
         assert_eq!(r, ["b/x.json", "fox copy.json", "fox.json"]);
         // model folders in the order a pipeline uses them
         let es = [
+            e("model_patches", true),
             e("loras", true),
             e("latent_upscale_models", true),
             e("vae", true),
