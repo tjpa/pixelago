@@ -119,7 +119,7 @@ impl App {
 
     pub(super) fn request_image(&mut self, folder: &str, name: &str, max: u32) {
         // (not marked as asked for when it can't be: it is once connected)
-        if !self.connected {
+        if !self.connected || !self.has_picture(name) {
             return;
         }
         let key = (folder.to_string(), name.to_string(), max);
@@ -202,6 +202,7 @@ impl App {
                             tex: tex.id(),
                             size: vec2(size[0] as f32, size[1] as f32),
                             full,
+                            video: None,
                         },
                     );
                     self.tab_mut().node_pic.insert(id, file);

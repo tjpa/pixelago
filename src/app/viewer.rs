@@ -2,7 +2,8 @@
 //! double-click), the Image tab, and the Inputs and Outputs browsers. It fits the window at first; scrolling zooms at
 //! the pointer, a drag moves it, a double-click goes between fitted and 100 % (an image's pixel a screen's); the
 //! arrow keys go through the recent runs' images. A Compare images node's two are shown together, one over the other,
-//! with a line between them to drag; they zoom and move as one. Esc, or a click beside the picture, closes it.
+//! with a line between them to drag; they zoom and move as one. Esc, or a click beside the picture, closes it. In the
+//! browser a video plays in it (`super::player`), fitted, with Space to stop and start it.
 
 use std::sync::Arc;
 
@@ -34,11 +35,13 @@ type How = (usize, bool);
 
 pub(super) struct Viewer {
     /// what is shown, or on its way: "output/<name>", "input/<name>", or the path a run saved it at
-    path: String,
+    pub(super) path: String,
     /// its file, once here
     bytes: Option<Arc<Vec<u8>>>,
     /// the picture (the one before it, while the next is on its way)
     pic: Option<Pic>,
+    /// a video, in the place of the picture
+    pub(super) video: Option<Clip>,
     /// the other of two compared
     other: Option<Other>,
     /// screen pixels an image's pixel (none: fitted), and the picture's centre's offset from the view's
@@ -54,6 +57,16 @@ struct Other {
     pic: Pic,
     is_a: bool,
     split: f32,
+}
+
+/// Where a video in the viewer is.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(super) enum Clip {
+    /// on its way: the part of it here, 0 to 1
+    Loading(f32),
+    Playing,
+    Failed(String),
 }
 
 /// What was asked for.
@@ -146,6 +159,12 @@ impl Pic {
 }
 
 impl Viewer {
+    /// Nothing shown: what comes is not a picture.
+    pub(super) fn clear(&mut self) {
+        (self.pic, self.other, self.bytes) = (None, None, None);
+        (self.zoom, self.pan) = (None, Vec2::ZERO);
+    }
+
     /// Shows one picture.
     fn set(&mut self, bytes: Arc<Vec<u8>>) -> bool {
         let Some(pic) = Pic::read(&bytes) else {
@@ -278,23 +297,26 @@ impl Viewer {
             // (two compared are no files of their own: each is saved where it was made)
             if self.other.is_none()
                 && ui
-                    .add_enabled(self.bytes.is_some(), egui::Button::new(label))
+                    .add_enabled(self.bytes.is_some() || self.video.is_some(), egui::Button::new(label))
                     .on_hover_text(tip)
                     .clicked()
             {
                 asks.push(Ask::Download);
             }
-            if ui
-                .button("100%")
-                .on_hover_text("One pixel of the image to one of the screen (1)")
-                .clicked()
+            let still = self.video.is_none();
+            if still
+                && ui
+                    .button("100%")
+                    .on_hover_text("One pixel of the image to one of the screen (1)")
+                    .clicked()
             {
                 self.zoom = Some(1.0);
             }
-            if ui
-                .button("Fit")
-                .on_hover_text("Fit the image in the window (0)")
-                .clicked()
+            if still
+                && ui
+                    .button("Fit")
+                    .on_hover_text("Fit the image in the window (0)")
+                    .clicked()
             {
                 (self.zoom, self.pan) = (None, Vec2::ZERO);
             }
@@ -312,7 +334,7 @@ impl Viewer {
                         b.size[1],
                         z * 100.0
                     ));
-                } else if self.bytes.is_none() {
+                } else if self.bytes.is_none() && self.video.is_none() {
                     said.push_str("   Loading…");
                 } else if let (Some(pic), Some(at)) = (&self.pic, at) {
                     let z = at.width() * ui.ctx().pixels_per_point() / pic.size[0].max(1) as f32;
@@ -360,19 +382,20 @@ fn arrow(ui: &egui::Ui, view: Rect, left: bool, tip: &str) -> bool {
 }
 
 impl App {
-    fn viewer_on(&mut self, path: String) -> &mut Viewer {
+    pub(super) fn viewer_on(&mut self, path: String) -> &mut Viewer {
         let status = self.tab().status.clone();
         let v = self.viewer.get_or_insert(Viewer {
             path: String::new(),
             bytes: None,
             pic: None,
+            video: None,
             other: None,
             zoom: None,
             pan: Vec2::ZERO,
             status,
         });
         v.path = path;
-        v.bytes = None;
+        (v.bytes, v.video) = (None, None);
         v
     }
 
@@ -384,8 +407,11 @@ impl App {
         }
     }
 
-    /// Opens the viewer on a file of the input or output folder: it shows once the engine has sent it.
+    /// Opens the viewer on a file of the input or output folder: it shows once the engine has sent it. A video plays.
     pub(super) fn view_file(&mut self, folder: &str, name: &str) {
+        if pixelago_protocol::file_kind(name) == Some("video") {
+            return self.play_video(folder, name);
+        }
         if !self.connected {
             self.set_status("Not connected: the image cannot be opened.", true);
             return;
@@ -396,7 +422,9 @@ impl App {
 
     /// Opens the viewer on node `id`'s picture: the file its last run saved, or the one a Load image node names.
     pub(super) fn view_node(&mut self, id: u32) {
-        if let Some((path, bytes)) = self.tab().node_files.get(&id).cloned() {
+        if let Some(name) = self.tab().node_videos.get(&id).cloned() {
+            self.play_video("output", &name);
+        } else if let Some((path, bytes)) = self.tab().node_files.get(&id).cloned() {
             self.view_bytes(&path, bytes);
         } else if let Some([Some(a), Some(b)]) = self.tab().compared.get(&id).cloned() {
             if !self.viewer_on("Compare images".into()).set_both(&a, &b) {
@@ -413,14 +441,19 @@ impl App {
         let connected = self.connected;
         let t = self.tab_mut();
         let saved = t.node_files.keys().map(|id| (*id, (true, true)));
+        let videos = t.node_videos.keys().map(|id| (*id, (connected, connected)));
         let two = t.compared.iter().filter(|(_, c)| c.iter().all(Option::is_some));
         let two = two.map(|(id, _)| (*id, (true, false)));
         let named = t.node_pic.keys().map(|id| (*id, (connected, false)));
         t.canvas.views = named
             .chain(saved)
+            .chain(videos)
             .chain(two)
             .filter(|(id, _)| t.canvas.pictures.contains_key(id))
-            .map(|(id, (view, download))| (id, crate::canvas::View { view, download }))
+            .map(|(id, (view, download))| {
+                let video = t.node_videos.contains_key(&id);
+                (id, crate::canvas::View { view, download, video })
+            })
             .collect();
     }
 
@@ -447,9 +480,13 @@ impl App {
         }
     }
 
-    /// The recent runs' images (names in the output folder), newest first.
+    /// The recent runs' images (names in the output folder), newest first; in the browser, their videos too.
     fn recent_images(&self) -> Vec<String> {
-        let all = self.runs.history.iter().flat_map(|r| r.images.iter().cloned());
+        let videos = |r: &pixelago_protocol::RunSummary| match super::player::HERE {
+            true => r.videos.clone(),
+            false => vec![],
+        };
+        let all = (self.runs.history.iter()).flat_map(|r| r.images.iter().cloned().chain(videos(r)));
         let mut seen = std::collections::HashSet::new();
         all.filter(|n| seen.insert(n.clone())).collect()
     }
@@ -474,6 +511,10 @@ impl App {
             }
             if hit(Key::ArrowRight) {
                 ask = Some(Ask::Older);
+            }
+            #[cfg(target_arch = "wasm32")]
+            if hit(Key::Space) && v.video.is_some() {
+                crate::webvideo::toggle();
             }
             if hit(Key::Num0) {
                 (v.zoom, v.pan) = (None, Vec2::ZERO);
@@ -502,6 +543,10 @@ impl App {
         let Some(v) = &self.viewer else { return };
         match ask {
             Ask::Close => self.viewer = None,
+            Ask::Download if v.video.is_some() => {
+                let path = v.path.clone();
+                self.download_video(&path);
+            }
             Ask::Download => {
                 if let Some(bytes) = v.bytes.clone() {
                     let path = v.path.clone();
@@ -537,7 +582,15 @@ impl App {
                 let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click_and_drag());
                 ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(235));
                 let view = rect.with_min_y(rect.top() + BAR).shrink(MARGIN);
-                let at = v.moved(ui, &resp, view);
+                let at = if v.video.is_some() {
+                    if resp.clicked() {
+                        asks.push(Ask::Close);
+                    }
+                    super::player::video_ui(ui, v, view);
+                    None
+                } else {
+                    v.moved(ui, &resp, view)
+                };
                 if let Some(at) = at {
                     v.paint(ui, at, view);
                     let on = resp.hover_pos().is_some_and(|p| at.contains(p));
@@ -662,7 +715,7 @@ mod tests {
             send(&mut app, "image_b", png(b.0, b.1));
             app.node_views();
             let v = app.tab().canvas.views[&3];
-            assert!(v.view && !v.download);
+            assert!(v.view && !v.download && !v.video);
             assert!(app.tab().image.is_none(), "the Image tab keeps the last image made");
             assert_eq!(app.tab().canvas.compares[&3].other.size, vec2(b.0 as f32, b.1 as f32));
             app.view_node(3);

@@ -24,11 +24,12 @@ pub enum Incoming {
         input: Option<String>,
         png: Vec<u8>,
     },
-    /// A saved video: its first frame (a JPEG), and its sides.
+    /// A saved video: its name in the output folder, its sides, its length in seconds, and its first frame (a JPEG).
     Video {
         node: u32,
-        path: String,
+        name: String,
         size: [u32; 2],
+        secs: f32,
         jpeg: Vec<u8>,
     },
     /// A sampler's preview: w x h RGB.
@@ -68,8 +69,9 @@ pub enum Incoming {
 enum Pending {
     Video {
         node: u32,
-        path: String,
+        name: String,
         size: [u32; 2],
+        secs: f32,
         bytes: u64,
     },
     Image {
@@ -117,15 +119,18 @@ impl Pending {
             },
             ServerMsg::Video {
                 node,
-                path,
+                name,
                 bytes,
                 w,
                 h,
+                frames,
+                fps,
                 ..
             } => Pending::Video {
                 node: *node,
-                path: path.clone(),
+                name: name.clone(),
                 size: [*w, *h],
+                secs: (*frames as f64 / fps.max(1e-3)) as f32,
                 bytes: *bytes,
             },
             ServerMsg::Preview { node, w, h, .. } => Pending::Preview {
@@ -181,13 +186,15 @@ impl Pending {
             }),
             Pending::Video {
                 node,
-                path,
+                name,
                 size,
+                secs,
                 bytes,
             } if bytes == len => Some(Incoming::Video {
                 node,
-                path,
+                name,
                 size,
+                secs,
                 jpeg: b,
             }),
             Pending::ImageData {
@@ -580,6 +587,7 @@ mod tests {
                 job: 1,
                 node: 7,
                 path: "out/a.mp4".into(),
+                name: "a.mp4".into(),
                 bytes: 3,
                 size: 1 << 33,
                 w: 1344,

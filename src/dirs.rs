@@ -153,9 +153,9 @@ pub fn no_window(c: &mut std::process::Command) -> &mut std::process::Command {
     c
 }
 
-/// Opens `dir` in the desktop's file manager (Explorer, Finder, or what `xdg-open` picks).
+/// Opens `path` as the desktop does: a folder in its file manager, a file in the program it has for its kind.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
+pub fn open(path: &std::path::Path) -> Result<(), String> {
     let program = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -164,7 +164,7 @@ pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
         "xdg-open"
     };
     std::process::Command::new(program)
-        .arg(dir)
+        .arg(path)
         .spawn()
         // (waited on aside, so it leaves no zombie behind)
         .map(|mut c| drop(std::thread::spawn(move || c.wait())))

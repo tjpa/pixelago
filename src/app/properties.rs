@@ -217,9 +217,9 @@ fn mode_switches(ui: &mut egui::Ui, n: &mut ENode) -> bool {
 }
 
 /// An image's size, under it.
-fn size_line(ui: &mut egui::Ui, full: Option<[u32; 2]>) {
-    if let Some(full) = full {
-        let text = egui::RichText::new(crate::words::pixels(full));
+fn size_line(ui: &mut egui::Ui, p: &crate::canvas::Picture) {
+    if let Some(said) = p.said() {
+        let text = egui::RichText::new(said);
         ui.label(text.font(theme::mono(11.0)).color(theme::muted()));
     }
 }
@@ -232,18 +232,19 @@ fn node_picture(ui: &mut egui::Ui, canvas: &Canvas, id: u32) {
                 format!("Preview · step {a} of {b}")
             }
             _ if canvas.compares.contains_key(&id) => "Image A".to_string(),
+            _ if p.video.is_some() => "Video".to_string(),
             _ => "Image".to_string(),
         };
         theme::section(ui, &title);
         let w = ui.available_width();
         let s = (w / p.size.x).min(1.0);
         ui.add(egui::Image::new((p.tex, p.size * s)).corner_radius(6));
-        size_line(ui, p.full);
+        size_line(ui, p);
         if let Some(c) = canvas.compares.get(&id) {
             theme::section(ui, "Image B");
             let s = (w / c.other.size.x).min(1.0);
             ui.add(egui::Image::new((c.other.tex, c.other.size * s)).corner_radius(6));
-            size_line(ui, c.other.full);
+            size_line(ui, &c.other);
         }
     }
 }

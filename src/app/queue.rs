@@ -663,9 +663,10 @@ impl App {
                 // (looked up only in view: a lookup marks the thumbnail as drawn, which keeps it, so marking all
                 // 500 rows' made the cache drop ones on screen past its limit and ask for them again, frame after
                 // frame)
-                let tex = r.images.first().and_then(|name| self.thumb("output", name, THUMB));
+                let first = r.images.first().or(r.videos.first());
+                let tex = first.and_then(|name| self.thumb("output", name, THUMB));
                 if tex.is_none()
-                    && let Some(name) = r.images.first()
+                    && let Some(name) = first
                 {
                     need.push(name.clone());
                 }
@@ -679,6 +680,9 @@ impl App {
                             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                             egui::Color32::WHITE,
                         );
+                        if r.images.is_empty() {
+                            crate::icons::play_mark(&p, ir.center(), 9.0);
+                        }
                     }
                     None => {
                         p.rect_filled(rect, 4.0, theme::field());
@@ -703,7 +707,7 @@ impl App {
                         }
                     }
                 }
-                if let Some(name) = r.images.first()
+                if let Some(name) = first
                     && resp.on_hover_text(name).clicked()
                 {
                     show = Some(name.clone());
@@ -804,7 +808,11 @@ impl App {
             self.send(ClientMsg::GetRun { job });
         }
         if let Some(name) = show {
-            self.open_output_image(&name);
+            if pixelago_protocol::file_kind(&name) == Some("video") {
+                self.view_file("output", &name);
+            } else {
+                self.open_output_image(&name);
+            }
         }
     }
 }

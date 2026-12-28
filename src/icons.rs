@@ -76,6 +76,20 @@ pub enum Icon {
     Grid,
     /// an x (clear a field)
     Clear,
+    /// a triangle pointing right
+    Play,
+}
+
+/// The mark on a video's first frame: a white triangle on a dark disc of radius `r`.
+pub fn play_mark(p: &egui::Painter, c: Pos2, r: f32) {
+    p.circle(
+        c,
+        r,
+        Color32::from_black_alpha(150),
+        Stroke::new((r / 12.0).max(0.5), Color32::from_white_alpha(200)),
+    );
+    let t = [vec2(-0.3, -0.48), vec2(0.52, 0.0), vec2(-0.3, 0.48)].map(|v| c + v * r);
+    p.add(Shape::convex_polygon(t.to_vec(), Color32::WHITE, Stroke::NONE));
 }
 
 /// Paints `icon` centred on `at`, `size` px across (16 is the size it is drawn at).
@@ -241,6 +255,10 @@ pub fn paint(p: &egui::Painter, at: Pos2, icon: Icon, color: Color32, size: f32)
                 s,
             ));
             out.push(Shape::line_segment([c + vec2(1.5, 1.5), c + vec2(6.5, 6.5)], s));
+        }
+        Icon::Play => {
+            let t = [vec2(-4.0, -6.0), vec2(6.0, 0.0), vec2(-4.0, 6.0)].map(|v| c + v);
+            out.push(Shape::closed_line(t.to_vec(), s));
         }
         Icon::Expand => {
             // a diagonal, each end an arrowhead in a corner: top right and bottom left

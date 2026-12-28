@@ -80,6 +80,7 @@ impl App {
         t.node_pic.clear();
         t.node_pic_tex.clear();
         t.node_files.clear();
+        t.node_videos.clear();
         t.compared.clear();
         t.compared_tex.clear();
         t.canvas.compares.clear();

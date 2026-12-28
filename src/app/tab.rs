@@ -32,6 +32,8 @@ pub struct TabState {
     pub node_pic_tex: HashMap<u32, TextureHandle>,
     /// the image each node's last run saved: where the engine put it, and the file itself (to view and to save)
     pub node_files: HashMap<u32, (String, std::sync::Arc<Vec<u8>>)>,
+    /// the video each node's last run saved: its name in the output folder
+    pub node_videos: HashMap<u32, String>,
     /// what each Compare images node was last sent: its images' files, A and B
     pub compared: HashMap<u32, [Option<std::sync::Arc<Vec<u8>>>; 2]>,
     /// B's small copy on those nodes, kept alive here (A's is the node's picture)
@@ -72,6 +74,7 @@ impl TabState {
             node_pic: HashMap::new(),
             node_pic_tex: HashMap::new(),
             node_files: HashMap::new(),
+            node_videos: HashMap::new(),
             compared: HashMap::new(),
             compared_tex: HashMap::new(),
             image: None,

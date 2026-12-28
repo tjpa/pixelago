@@ -41,6 +41,8 @@ mod update;
 mod version;
 #[cfg(target_arch = "wasm32")]
 mod webfile;
+#[cfg(target_arch = "wasm32")]
+mod webvideo;
 mod widgets;
 mod words;
 

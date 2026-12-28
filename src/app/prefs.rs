@@ -1351,7 +1351,7 @@ impl App {
                                 .add(theme::ghost("Open folder"))
                                 .on_hover_text("Show the folder it is in")
                                 .clicked()
-                                && let Err(e) = crate::dirs::open_folder(&d)
+                                && let Err(e) = crate::dirs::open(&d)
                             {
                                 self.set_status(&format!("Cannot open {}: {e}", d.display()), true);
                             }

@@ -10,6 +10,8 @@
 //! hidden `.name.part` beside where it goes, renamed into place when whole; in the browser kept, then given to it to
 //! save.
 //!
+//! A file got to be played (`play`) goes the same way, and is handed to the app instead of saved.
+//!
 //! A transfer cut off by a lost connection waits and carries on when the app is connected again; one stopped carries
 //! on when resumed; a refused one says why, and may be tried again.
 
@@ -74,6 +76,8 @@ pub struct Transfer {
     pub done: u64,
     pub way: Way,
     pub state: State,
+    /// got to be played, not kept
+    pub play: bool,
     /// the message whose answer is awaited, and when it was sent
     asked: Option<u64>,
     asked_at: f64,
@@ -100,6 +104,20 @@ pub enum Event {
     },
     Failed {
         name: String,
+        why: String,
+    },
+    /// got whole, to be played: natively where it was written, in the browser its bytes
+    Play {
+        #[cfg(not(target_arch = "wasm32"))]
+        at: std::path::PathBuf,
+        #[cfg(target_arch = "wasm32")]
+        path: String,
+        #[cfg(target_arch = "wasm32")]
+        bytes: Vec<u8>,
+    },
+    /// one to be played did not come (it is forgotten)
+    PlayFailed {
+        path: String,
         why: String,
     },
 }
@@ -197,6 +215,12 @@ impl Transfer {
         self.state = State::Failed(why.clone());
         self.asked = None;
         self.reading = None;
+        if self.play {
+            return Event::PlayFailed {
+                path: self.path.clone(),
+                why,
+            };
+        }
         Event::Failed {
             name: name_of(&self.path).to_string(),
             why,
@@ -245,6 +269,35 @@ impl Transfers {
         self.add(root, path, 0, Way::Get(sink));
     }
 
+    /// Gets `root`/`path` to be played: answers whether it will come (not while the same file is being downloaded).
+    pub fn play(&mut self, root: &str, path: &str, sink: Sink) -> bool {
+        let same = |t: &&Transfer| t.root == root && t.path == path && t.state == State::Running;
+        if let Some(t) = self.list.iter().find(same) {
+            return t.play;
+        }
+        self.add(root, path, 0, Way::Get(sink));
+        self.list.last_mut().expect("just added").play = true;
+        true
+    }
+
+    /// How far the file being got to be played has come, 0 to 1.
+    #[cfg(target_arch = "wasm32")]
+    pub fn played_part(&self, path: &str) -> f32 {
+        let t = self.list.iter().find(|t| t.play && t.path == path);
+        t.map_or(0.0, |t| t.done as f32 / t.size.max(1) as f32)
+    }
+
+    /// Forgets the files got to be played that did not come.
+    pub fn forget_failed_plays(&mut self) {
+        self.list.retain(|t| !t.play || !matches!(t.state, State::Failed(_)));
+    }
+
+    /// Forgets the files being got to be played, but for `path`.
+    #[cfg(target_arch = "wasm32")]
+    pub fn forget_plays(&mut self, but: Option<&str>) {
+        self.list.retain(|t| !t.play || but == Some(t.path.as_str()));
+    }
+
     fn add(&mut self, root: &str, path: &str, size: u64, way: Way) {
         // (the same file again: the new one replaces a stopped or failed one; one under way stays)
         if let Some(i) = self.list.iter().position(|t| t.root == root && t.path == path) {
@@ -262,6 +315,7 @@ impl Transfers {
             done: 0,
             way,
             state: State::Running,
+            play: false,
             asked: None,
             asked_at: 0.0,
             synced: false,
@@ -435,7 +489,15 @@ impl Transfers {
         }
         let mut t = self.list.remove(i);
         t.close();
+        #[cfg(target_arch = "wasm32")]
+        if t.play
+            && let Way::Get(Sink::Memory(bytes)) = t.way
+        {
+            return Some(Event::Play { path: t.path, bytes });
+        }
         match finish_get(&mut t) {
+            #[cfg(not(target_arch = "wasm32"))]
+            Ok(to) if t.play => Some(Event::Play { at: to.into() }),
             Ok(to) => Some(Event::Got { to }),
             Err(why) => {
                 self.list.insert(i, t);

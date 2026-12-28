@@ -358,6 +358,8 @@ pub struct Picture {
     pub size: Vec2,
     /// the size in pixels of the image it is a small copy of, said under it (none for a preview)
     pub full: Option<[u32; 2]>,
+    /// it is a video's first frame: the video's length in seconds
+    pub video: Option<f32>,
 }
 
 /// The room for an image's size under it, at zoom 1.
@@ -366,6 +368,15 @@ const CAPTION_H: f32 = 16.0;
 impl Picture {
     fn caption(&self) -> f32 {
         if self.full.is_some() { CAPTION_H } else { 0.0 }
+    }
+
+    /// What is said under it: the image's size, and a video's length.
+    pub fn said(&self) -> Option<String> {
+        let size = crate::words::pixels(self.full?);
+        Some(match self.video {
+            Some(s) => format!("{size} · {s:.1} s"),
+            None => size,
+        })
     }
 }
 
@@ -424,6 +435,8 @@ pub fn compare_line(p: &egui::Painter, at: Rect, x: f32, z: f32) {
 pub struct View {
     pub view: bool,
     pub download: bool,
+    /// it is a video: viewing it plays it
+    pub video: bool,
 }
 
 /// What every workflow's canvas shares, kept once by the app and lent to the canvas shown: the engine's file lists
@@ -2736,15 +2749,21 @@ impl Canvas {
             resp.on_hover_cursor(egui::CursorIcon::Default).on_hover_text(tip);
             on && clicked
         };
-        let tip = if v.view {
-            "View at full size (or double-click the image)"
+        use crate::icons::Icon;
+        let (icon, tip, save) = if v.video {
+            (Icon::Play, "Play (or double-click the picture)", "Download the video")
         } else {
-            "Not connected to an engine"
+            (
+                Icon::Expand,
+                "View at full size (or double-click the image)",
+                "Download the image",
+            )
         };
-        if button(0, crate::icons::Icon::Expand, tip, v.view) {
+        let tip = if v.view { tip } else { "Not connected to an engine" };
+        if button(0, icon, tip, v.view) {
             sh.view = Some(n.id);
         }
-        if v.download && button(1, crate::icons::Icon::Fetch, "Download the image", true) {
+        if v.download && button(1, Icon::Fetch, save, true) {
             sh.download = Some(n.id);
         }
     }
@@ -3958,6 +3977,7 @@ mod tests {
             tex: TextureId::Managed(0),
             size: vec2(100.0, 100.0),
             full: None,
+            video: None,
         };
         let l = layout_of(&big, Some(&t(false)), Some(&pic), None);
         let rows = node_layout(Some(&t(false))).height;

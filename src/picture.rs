@@ -126,6 +126,27 @@ fn jpeg_graph(bytes: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice(&text).ok()
 }
 
+/// The workflow inside an MP4 Pixelago saved: the text its index's metadata has under `pixelago`'s key.
+pub fn video_graph(bytes: &[u8]) -> Option<serde_json::Value> {
+    /// The boxes in `b`: each one's name and contents (a size of 1: the size is 64 bits, after the name).
+    fn boxes(mut b: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+        std::iter::from_fn(move || {
+            let (head, size) = match u32::from_be_bytes(b.get(..4)?.try_into().ok()?) {
+                1 => (16, u64::from_be_bytes(b.get(8..16)?.try_into().ok()?).try_into().ok()?),
+                n => (8, n as usize),
+            };
+            let found = (b.get(4..8)?, b.get(head..size)?);
+            b = &b[size..];
+            Some(found)
+        })
+    }
+    let child = |b, name: &[u8]| boxes(b).find(|(n, _)| *n == name).map(|(_, b)| b);
+    let meta = child(child(bytes, b"moov")?, b"meta")?.get(4..)?;
+    let key = boxes(child(meta, b"keys")?.get(8..)?).position(|(_, k)| k == b"pixelago")? as u32 + 1;
+    let data = child(child(child(meta, b"ilst")?, &key.to_be_bytes())?, b"data")?;
+    serde_json::from_slice(data.get(8..)?).ok()
+}
+
 /// A picture file's extension, from its bytes.
 pub fn ext(bytes: &[u8]) -> &'static str {
     match kind(bytes) {
@@ -181,6 +202,28 @@ mod tests {
 
     /// The golden pictures (tests/golden): each format Save image writes a graph into, as the engine wrote them. A
     /// picture people have saved must always open with its graph.
+    /// A video's workflow is found past boxes of either size, and junk has none.
+    #[test]
+    fn a_video_gives_its_graph() {
+        let boxed = |name: &[u8], inside: &[u8]| [&(inside.len() as u32 + 8).to_be_bytes(), name, inside].concat();
+        let keys = [
+            &[0, 0, 0, 0, 0, 0, 0, 2][..],
+            &boxed(b"mdta", b"other"),
+            &boxed(b"mdta", b"pixelago"),
+        ]
+        .concat();
+        let item = |k: u32, v: &[u8]| boxed(&k.to_be_bytes(), &boxed(b"data", &[&[0; 8], v].concat()));
+        let ilst = [item(1, b"no"), item(2, b"{\"nodes\": []}")].concat();
+        let meta = [&[0; 4][..], &boxed(b"keys", &keys), &boxed(b"ilst", &ilst)].concat();
+        let wide = [&1u32.to_be_bytes()[..], b"mdat", &20u64.to_be_bytes(), &[7; 4]].concat();
+        let moov = boxed(b"moov", &boxed(b"meta", &meta));
+        let file = [boxed(b"ftyp", b"isom"), wide, moov].concat();
+        assert_eq!(super::video_graph(&file), Some(serde_json::json!({"nodes": []})));
+        for junk in [&b""[..], b"not a video", &file[..60], &[0; 40]] {
+            assert_eq!(super::video_graph(junk), None);
+        }
+    }
+
     #[test]
     fn the_golden_pictures_give_their_graphs() {
         let want: serde_json::Value = serde_json::from_str(include_str!("../tests/golden/saved-graph.json")).unwrap();

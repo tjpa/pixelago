@@ -716,10 +716,12 @@ impl Canvas {
             } else {
                 painter.image(p.tex, ir, uv, Color32::WHITE);
             }
+            if p.video.is_some() {
+                crate::icons::play_mark(painter, ir.center(), (18.0 * z).min(ir.height() / 4.0));
+            }
             painter.rect_stroke(ir, 0.0, Stroke::new(1.0, theme::hair()), StrokeKind::Outside);
             // the image's size under it; two compared, each under its side
-            if let Some(full) = p.full.filter(|_| text) {
-                let said = crate::words::pixels(full);
+            if let Some(said) = p.said().filter(|_| text) {
                 let y = ir.max.y + 10.0 * z;
                 let say = |at, align, said| painter.text(at, align, said, figures.clone(), theme::muted());
                 match self.compares.get(&n.id).map(|c| c.other.full) {

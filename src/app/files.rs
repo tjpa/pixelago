@@ -1596,27 +1596,38 @@ impl App {
                             let tint = if selected { theme::text() } else { theme::faint() };
                             match pixelago_protocol::file_kind(path) {
                                 _ if e.dir => folder_icon(&p, pic.center(), tint, (cell / 40.0).clamp(1.4, 3.5)),
-                                Some("image") => match self.thumb(&cx.root, path, super::gallery::THUMB) {
-                                    Some((tex, size)) => {
-                                        let inner = pic.shrink(4.0);
-                                        let s = (inner.width() / size[0] as f32).min(inner.height() / size[1] as f32);
-                                        let ir = Rect::from_center_size(
-                                            inner.center(),
-                                            vec2(size[0] as f32, size[1] as f32) * s,
-                                        );
-                                        egui::Image::new((tex, ir.size())).corner_radius(3).paint_at(ui, ir);
+                                Some(kind @ ("image" | "video")) => {
+                                    match self.thumb(&cx.root, path, super::gallery::THUMB) {
+                                        Some((tex, size)) => {
+                                            let inner = pic.shrink(4.0);
+                                            let s =
+                                                (inner.width() / size[0] as f32).min(inner.height() / size[1] as f32);
+                                            let ir = Rect::from_center_size(
+                                                inner.center(),
+                                                vec2(size[0] as f32, size[1] as f32) * s,
+                                            );
+                                            egui::Image::new((tex, ir.size())).corner_radius(3).paint_at(ui, ir);
+                                            if kind == "video" {
+                                                crate::icons::play_mark(&p, ir.center(), (cell / 9.0).clamp(7.0, 16.0));
+                                            }
+                                        }
+                                        // (a video made elsewhere has no picture to show, and keeps this)
+                                        None if kind == "video" => {
+                                            need.push(path.clone());
+                                            media_icon(&p, pic.center(), kind, tint, (cell / 48.0).clamp(1.0, 3.0));
+                                        }
+                                        None => {
+                                            need.push(path.clone());
+                                            crate::icons::paint(
+                                                &p,
+                                                pic.center(),
+                                                crate::icons::Icon::Image,
+                                                theme::hair_strong(),
+                                                24.0,
+                                            );
+                                        }
                                     }
-                                    None => {
-                                        need.push(path.clone());
-                                        crate::icons::paint(
-                                            &p,
-                                            pic.center(),
-                                            crate::icons::Icon::Image,
-                                            theme::hair_strong(),
-                                            24.0,
-                                        );
-                                    }
-                                },
+                                }
                                 Some(kind) => media_icon(&p, pic.center(), kind, tint, (cell / 48.0).clamp(1.0, 3.0)),
                                 None if cx.root == MODELS => crate::icons::paint(
                                     &p,
@@ -1982,6 +1993,13 @@ impl App {
                     }
                 }
                 INPUT | OUTPUT => {
+                    if let [p] = files.as_slice()
+                        && pixelago_protocol::file_kind(p) == Some("video")
+                        && ui.button("Play").clicked()
+                    {
+                        acts.push(Act::View(p.clone()));
+                        ui.close();
+                    }
                     if let [p] = pics.as_slice()
                         && ui.button("View").clicked()
                     {
@@ -2263,6 +2281,7 @@ impl App {
             }
             Act::CopyIn(paths, to) => self.copy_in(paths, to, |_| CopyFor::Inputs),
             Act::View(path) => self.view_file(root, &path),
+            Act::Show(path) if pixelago_protocol::file_kind(&path) == Some("video") => self.view_file(root, &path),
             Act::Show(path) => match pixelago_protocol::file_kind(&path) {
                 Some("image") => self.open_image(root, &path),
                 Some(k) => self.set_status(&format!("Pixelago does not show {k} yet."), false),

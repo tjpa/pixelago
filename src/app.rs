@@ -23,6 +23,7 @@ mod menus;
 mod messages;
 mod models;
 mod monitor;
+mod player;
 mod prefs;
 mod problems;
 mod properties;
@@ -552,6 +553,7 @@ impl App {
                 tex,
                 size: vec2(size[0] as f32, size[1] as f32),
                 full,
+                video: None,
             },
         );
     }
@@ -623,7 +625,7 @@ impl App {
     }
 
     /// A file dropped on the window or chosen in an Open dialog: a .json opens as the graph; a picture Pixelago
-    /// saved (dropped anywhere but on a Load image node) opens the graph that made it; any other is uploaded for a Load
+    /// or a video saved (dropped anywhere but on a Load image node) opens the graph that made it; any other picture is uploaded for a Load
     /// image node.
     fn open_file(&mut self, ctx: &egui::Context, name: &str, bytes: Vec<u8>, pointer: Option<egui::Pos2>) {
         {
@@ -646,6 +648,14 @@ impl App {
                 }
                 return;
             }
+            // a video Pixelago saved opens the graph that made it (no node loads one)
+            if pixelago_protocol::file_kind(name) == Some("video") {
+                match crate::picture::video_graph(&bytes) {
+                    Some(v) => self.open_made(name, &v, ""),
+                    None => self.set_status(&format!("{name} has no workflow inside."), true),
+                }
+                return;
+            }
             let Some(img) = crate::picture::decode(&bytes) else {
                 self.set_status(
                     &format!("{name} is not a {}, or a workflow (.json).", crate::picture::KINDS),
@@ -658,18 +668,20 @@ impl App {
                 .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
                 .is_some_and(|id| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadImage"));
             if !on_load && let Some(v) = crate::picture::graph(&bytes) {
-                self.open_tab();
-                self.open_value(None, &v);
-                self.tab_mut().doc.saved = EGraph::default();
-                self.opened_now();
-                self.set_status(
-                    &format!("Opened the workflow that made {name} (drop it on a Load image node to use the image)."),
-                    false,
-                );
+                self.open_made(name, &v, " (drop it on a Load image node to use the image)");
                 return;
             }
             self.upload_image(ctx, name, bytes, img, pointer);
         }
+    }
+
+    /// Opens the workflow found inside the file `name` in a tab of its own; `more`: said after that.
+    fn open_made(&mut self, name: &str, graph: &serde_json::Value, more: &str) {
+        self.open_tab();
+        self.open_value(None, graph);
+        self.tab_mut().doc.saved = EGraph::default();
+        self.opened_now();
+        self.set_status(&format!("Opened the workflow that made {name}{more}."), false);
     }
 
     /// Uploads an image for the Load image node under `pointer`, else the selected one, else a new one.
@@ -902,10 +914,12 @@ impl App {
             if let Some(id) = self.shared.view.take() {
                 self.view_node(id);
             }
-            if let Some(id) = self.shared.download.take()
-                && let Some((path, bytes)) = self.tab().node_files.get(&id).cloned()
-            {
-                self.save_picture(&path, &bytes);
+            if let Some(id) = self.shared.download.take() {
+                if let Some(name) = self.tab().node_videos.get(&id).cloned() {
+                    self.download_video(&format!("{}/{name}", files::OUTPUT));
+                } else if let Some((path, bytes)) = self.tab().node_files.get(&id).cloned() {
+                    self.save_picture(&path, &bytes);
+                }
             }
             // the minimap's button under it: one setting for every tab, kept
             if std::mem::take(&mut self.tab_mut().canvas.toggle_minimap) {
@@ -1072,6 +1086,8 @@ impl eframe::App for App {
         self.file_windows(ctx);
         self.file_manager_windows(ctx);
         self.transfers_frame(ctx, now);
+        #[cfg(target_arch = "wasm32")]
+        self.player_frame(ctx);
         self.fetch_window(ctx);
         self.menu_windows(ctx);
         self.test_frame(ctx);

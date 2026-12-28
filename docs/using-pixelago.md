@@ -63,13 +63,16 @@ To get a different image each time, set the seed to change after each run.
 
 - **See an image at full size:** double-click it on its node, or point at it and press the arrows icon. Scroll to zoom,
   drag to move, and press **Esc** to close. The left and right arrow keys go through your recent images.
+- **Play a video:** double-click it on its **Save video** node or in **Outputs**, or click it in **Queue**. In the
+  browser it plays in Pixelago, with **Space** to stop and start it; the app for your computer opens it in your video
+  player.
 - **See an image's size:** it is under the image on **Load image**, **Save image** and **Compare images**.
 - **Compare two images:** add a **Compare images** node, wire an image to each input and run. Move the pointer over the
   result to slide between them, or double-click it to compare them at full size. It saves nothing.
 - **Save an image:** point at it on its node and press the download icon. It goes to your Downloads folder, unless you
   choose another in Preferences.
-- **Get a workflow back from an image:** drop the image on the canvas, or press **Open its workflow** in the Image
-  tab. This works for images Pixelago saved.
+- **Get a workflow back from an image or a video:** drop it on the canvas, or press **Open its workflow** in the Image
+  tab for an image. This works for what Pixelago saved.
 - **Use an image as input:** drop it on a **Load image** node, press **Choose Image…** on an empty one, or press
   **Use as input** in the Image tab.
 - **Start from a template:** press **T** or **Templates** beside the workflow tabs. **Create**, **Edit** and **Upscale**

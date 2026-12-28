@@ -93,6 +93,11 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             Event::Got { .. } => {}
             Event::Failed { name, why } => self.set_status(&format!("{name}: {why}"), true),
+            #[cfg(not(target_arch = "wasm32"))]
+            Event::Play { at } => self.play_outside(&at),
+            #[cfg(target_arch = "wasm32")]
+            Event::Play { path, bytes } => self.play_here(&path, bytes),
+            Event::PlayFailed { path, why } => self.play_failed(&path, why),
         }
     }
 
@@ -279,7 +284,11 @@ impl App {
         let mut asks = Vec::new();
         for t in self.transfers.list.iter().filter(|t| t.root == root) {
             ui.horizontal(|ui| {
-                let verb = if t.is_put() { "Uploading" } else { "Downloading" };
+                let verb = match t.is_put() {
+                    true => "Uploading",
+                    false if t.play => "Loading",
+                    false => "Downloading",
+                };
                 let gap = ui.spacing().item_spacing.x;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;

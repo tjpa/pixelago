@@ -81,14 +81,26 @@ impl App {
                 ..
             } => self.on_compared(ctx, node, input == "image_b", png),
             Incoming::Image { node, path, png, .. } => self.on_image(ctx, node, path, png),
-            Incoming::Video { node, path, size, jpeg } => {
-                // (its first frame on the node, and where it went)
+            Incoming::Video {
+                node,
+                name,
+                size,
+                secs,
+                jpeg,
+            } => {
+                // (its first frame on the node, to play it from, and where it went)
                 if let Some(img) = crate::picture::decode(&jpeg) {
                     let (small_size, small) = small_copy(&img.to_rgba8());
                     self.picture(ctx, node, small_size, &small, Some(size));
+                    if let Some(p) = self.tab_mut().canvas.pictures.get_mut(&node) {
+                        p.video = Some(secs);
+                    }
                 }
-                let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
-                self.set_status(&format!("Saved {file}."), false);
+                self.set_status(&format!("Saved {}.", super::files::base_of(&name)), false);
+                // (an engine that does not say its name: it is not offered to play)
+                if !name.is_empty() {
+                    self.tab_mut().node_videos.insert(node, name);
+                }
             }
             Incoming::FileData {
                 root,
@@ -154,6 +166,7 @@ impl App {
                 tex: tex.id(),
                 size: egui::vec2(size[0] as f32, size[1] as f32),
                 full,
+                video: None,
             };
             // (the line stays where it was left)
             let split = tab.canvas.compares.get(&node).map_or(0.5, |c| c.split);
@@ -227,6 +240,8 @@ impl App {
             ServerMsg::Stopping { .. } => self.set_status("Stopping…", false),
             // (a message from a newer engine this app does not know: nothing it needs)
             ServerMsg::Unknown => {}
+            // (a thumbnail asked for of a video that has none inside: its tile keeps its icon)
+            ServerMsg::Error { code: Some(c), .. } if c == pixelago_protocol::code::NO_PICTURE => {}
             ServerMsg::Error { message, .. } if self.transfer_refused(re, &message) => {}
             ServerMsg::Error { message, .. } if self.fetch_refused(re, &message) => {}
             ServerMsg::Error { message, .. } => {
