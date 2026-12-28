@@ -279,6 +279,7 @@ pub fn carrier_color(name: &str) -> Color32 {
         "image" => Color32::from_rgb(0x4f, 0xb8, 0xe8),
         "mask" => Color32::from_rgb(0x6f, 0xd8, 0xa0),
         "video" => Color32::from_rgb(0xa3, 0xd9, 0x4e),
+        "latent_upscaler" => Color32::from_rgb(0x4e, 0xcd, 0xc4),
         _ => Color32::from_rgb(0xb4, 0xb4, 0xbb),
     }
 }

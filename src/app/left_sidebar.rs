@@ -95,6 +95,7 @@ pub(super) fn folder_label(f: &str) -> String {
         "diffusion_models" => "Diffusion models".into(),
         "text_encoders" => "Text encoders".into(),
         "vae" => "VAE".into(),
+        "latent_upscale_models" => "Latent upscalers".into(),
         "loras" => "LoRAs".into(),
         other => {
             let s = other.replace('_', " ");
