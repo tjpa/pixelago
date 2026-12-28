@@ -502,7 +502,11 @@ impl App {
     /// answers later: `browser_files` takes what comes.
     pub(super) fn choose_image(&mut self, ctx: &egui::Context, at: (u64, u32)) {
         let sound = self.takes_sound(at);
-        let kinds: &[&str] = if sound { &["wav"] } else { &crate::picture::EXTENSIONS };
+        let kinds: &[&str] = if sound {
+            &pixelago_protocol::SOUND_FILES
+        } else {
+            &crate::picture::EXTENSIONS
+        };
         #[cfg(target_arch = "wasm32")]
         {
             let accept: Vec<String> = kinds.iter().map(|e| format!(".{e}")).collect();
@@ -541,10 +545,13 @@ impl App {
             return;
         }
         if self.takes_sound(at) {
-            if is_sound(name) {
+            if pixelago_protocol::is_sound_file(name) {
                 self.upload_to(ctx, at.0, at.1, name, bytes, None);
             } else {
-                self.set_status(&format!("{name} is not a WAV file."), true);
+                self.set_status(
+                    &format!("{name} is not a sound Load audio reads (WAV, MP3, FLAC, Ogg Vorbis, M4A, MP4 or MOV)."),
+                    true,
+                );
             }
             return;
         }
@@ -625,9 +632,4 @@ impl App {
             }
         }
     }
-}
-
-/// Whether a file's name is that of a sound Load audio reads.
-pub(super) fn is_sound(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".wav")
 }

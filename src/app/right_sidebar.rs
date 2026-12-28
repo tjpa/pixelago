@@ -218,7 +218,7 @@ impl App {
             let (text, tip) = if sound {
                 (
                     "Choose Sound…",
-                    "Upload a WAV file from anywhere on disk to the input folder for this node",
+                    "Upload a sound (or a video, for its sound) from anywhere on disk to the input folder for this node",
                 )
             } else {
                 (

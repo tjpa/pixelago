@@ -35,7 +35,7 @@ pub const OUTPUT: &str = "output";
 const GAP: f32 = 6.0;
 const LABEL: f32 = 20.0;
 /// The largest upload the engine takes.
-const MAX_UPLOAD: u64 = 64 << 20;
+pub(super) const MAX_UPLOAD: u64 = 64 << 20;
 /// Seconds the Undo line stays after a delete.
 const UNDO_FOR: f64 = 12.0;
 /// Seconds a drag rests on a closed folder before it opens.
@@ -2539,7 +2539,11 @@ impl App {
     /// Adds Load image (Load audio for a sound) for the input `path` (a path in the input folder), its file set: the
     /// node `on` takes it if it loads that kind, else a new one goes at `spot` (canvas points; None: where the user is looking).
     pub(super) fn add_input(&mut self, path: &str, on: Option<u32>, spot: Option<Pos2>) {
-        if super::shell::is_sound(path) && self.cat.contains_key("LoadAudio") {
+        // (a video, for its sound: only where it is dropped on a node that takes one)
+        let hears = |id: u32| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio");
+        let sound = pixelago_protocol::is_sound_file(path)
+            && (pixelago_protocol::file_kind(path) == Some("audio") || on.is_some_and(hears));
+        if sound && self.cat.contains_key("LoadAudio") {
             self.shared.want_files.insert(pixelago_protocol::SOUNDS.into());
             self.put_file(pixelago_protocol::SOUNDS, path, on, spot, Some("LoadAudio"));
             return;

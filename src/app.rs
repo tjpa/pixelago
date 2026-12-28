@@ -648,18 +648,27 @@ impl App {
                 }
                 return;
             }
-            // a video Pixelago saved opens the graph that made it (no node loads one)
-            if pixelago_protocol::file_kind(name) == Some("video") {
+            // a video dropped on a Load audio node is there for its sound; else one Pixelago saved opens the graph that
+            // made it
+            let kind = pixelago_protocol::file_kind(name);
+            let sound = pixelago_protocol::is_sound_file(name);
+            let on_audio = pointer
+                .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
+                .is_some_and(|id| self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio"));
+            if kind == Some("video") && !(on_audio && sound) {
                 match crate::picture::video_graph(&bytes) {
                     Some(v) => self.open_made(name, &v, ""),
                     None => self.set_status(&format!("{name} has no workflow inside."), true),
                 }
                 return;
             }
-            if pixelago_protocol::file_kind(name) == Some("audio") {
-                match shell::is_sound(name) {
+            if matches!(kind, Some("audio" | "video")) {
+                match sound {
                     true => self.upload_file(ctx, name, bytes, None, pointer),
-                    false => self.set_status(&format!("{name}: Load audio reads WAV files."), true),
+                    false => self.set_status(
+                        &format!("{name}: Load audio reads WAV, MP3, FLAC, Ogg Vorbis, M4A, MP4 and MOV files."),
+                        true,
+                    ),
                 }
                 return;
             }
@@ -762,6 +771,10 @@ impl App {
         bytes: Vec<u8>,
         shown: Option<([usize; 2], &[u8])>,
     ) {
+        if bytes.len() as u64 > files::MAX_UPLOAD {
+            self.set_status(&format!("{name} is larger than an upload may be (64 MB)."), true);
+            return;
+        }
         self.upload_count += 1;
         let key = format!("{name}#{}", self.upload_count);
         match &mut self.conn {

@@ -116,7 +116,7 @@ impl App {
             }
             if t.inputs.iter().any(|i| crate::editor::takes_file(i) == Some("audio")) {
                 ui.label(
-                    RichText::new("Drop a WAV file on this node to upload it.")
+                    RichText::new("Drop a sound on this node to upload it, or a video for its sound.")
                         .color(theme::faint())
                         .size(12.0),
                 );

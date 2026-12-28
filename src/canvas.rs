@@ -2796,7 +2796,10 @@ impl Canvas {
             child.disable();
         }
         let (text, tip) = match n.kind.as_str() {
-            "LoadAudio" => ("Choose Sound…", "Choose a sound on this computer: a WAV file"),
+            "LoadAudio" => (
+                "Choose Sound…",
+                "Choose a sound on this computer, or a video for its sound",
+            ),
             _ => ("Choose Image…", "Choose an image on this computer"),
         };
         let text = egui::RichText::new(text).size(11.5 * z);
