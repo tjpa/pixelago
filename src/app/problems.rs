@@ -44,6 +44,9 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
     let name = inp.map(label).or_else(|| p.input.as_ref().map(|k| k.replace('_', " ")));
     match (p.code.as_deref(), inp) {
         (Some(code::NO_FILE), Some(i)) if i.ui.image => "choose an image, or drop one on the node".into(),
+        (Some(code::NO_FILE), Some(i)) if crate::editor::takes_file(i) == Some("audio") => {
+            "choose a sound, or drop one on the node".into()
+        }
         (Some(code::NO_FILE), Some(i)) => format!("choose a file for {}", label(i)),
         (Some(code::MISSING_INPUT), Some(i)) if matches!(i.kind, InputKind::Wire { .. }) => {
             format!("connect something to {}", label(i))
@@ -57,6 +60,9 @@ fn in_words(p: &Problem, t: Option<&NodeTypeSpec>) -> String {
             format!("{} must be from {} to {}", label(i), shown(lo, d), shown(hi, d))
         }
         (Some(code::MISSING_FILE), Some(i)) if i.ui.image => format!("{}: choose another image", p.message),
+        (Some(code::MISSING_FILE), Some(i)) if crate::editor::takes_file(i) == Some("audio") => {
+            format!("{}: choose another sound", p.message)
+        }
         // (these say which file or input themselves)
         (Some(code::MISSING_FILE | code::UNKNOWN_INPUT), _) => p.message.clone(),
         (Some(code::CYCLE), _) => "its wires go round in a loop: delete one of them".into(),

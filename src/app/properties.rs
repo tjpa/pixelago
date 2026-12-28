@@ -114,6 +114,13 @@ impl App {
                         .size(12.0),
                 );
             }
+            if t.inputs.iter().any(|i| crate::editor::takes_file(i) == Some("audio")) {
+                ui.label(
+                    RichText::new("Drop a WAV file on this node to upload it.")
+                        .color(theme::faint())
+                        .size(12.0),
+                );
+            }
             node_picture(ui, &tab.canvas, id);
         });
         if let Some(input) = p.expand.take() {

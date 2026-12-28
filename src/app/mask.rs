@@ -282,7 +282,7 @@ impl App {
                         for (p, v) in rgba.chunks_exact_mut(4).zip(&m.mask) {
                             p[3] = 255 - v;
                         }
-                        self.upload_to(ctx, m.tab, m.node, &name, png, [m.w, m.h], &rgba);
+                        self.upload_to(ctx, m.tab, m.node, &name, png, Some(([m.w, m.h], &rgba)));
                     }
                     Err(e) => self.set_status(&format!("Cannot save the mask: {e}"), true),
                 }

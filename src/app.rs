@@ -656,6 +656,13 @@ impl App {
                 }
                 return;
             }
+            if pixelago_protocol::file_kind(name) == Some("audio") {
+                match shell::is_sound(name) {
+                    true => self.upload_file(ctx, name, bytes, None, pointer),
+                    false => self.set_status(&format!("{name}: Load audio reads WAV files."), true),
+                }
+                return;
+            }
             let Some(img) = crate::picture::decode(&bytes) else {
                 self.set_status(
                     &format!("{name} is not a {}, or a workflow (.json).", crate::picture::KINDS),
@@ -671,7 +678,7 @@ impl App {
                 self.open_made(name, &v, " (drop it on a Load image node to use the image)");
                 return;
             }
-            self.upload_image(ctx, name, bytes, img, pointer);
+            self.upload_file(ctx, name, bytes, Some(img), pointer);
         }
     }
 
@@ -684,17 +691,22 @@ impl App {
         self.set_status(&format!("Opened the workflow that made {name}{more}."), false);
     }
 
-    /// Uploads an image for the Load image node under `pointer`, else the selected one, else a new one.
-    fn upload_image(
+    /// Uploads an image for the Load image node under `pointer`, else the selected one, else a new one; a sound (no
+    /// `img`) for a Load audio node likewise.
+    fn upload_file(
         &mut self,
         ctx: &egui::Context,
         name: &str,
         bytes: Vec<u8>,
-        img: image::DynamicImage,
+        img: Option<image::DynamicImage>,
         pointer: Option<egui::Pos2>,
     ) {
         {
-            let is_load = |g: &EGraph, id: u32| g.node(id).is_some_and(|n| n.kind == "LoadImage");
+            let (kind, title) = match img {
+                Some(_) => ("LoadImage", "Load image"),
+                None => ("LoadAudio", "Load audio"),
+            };
+            let is_load = |g: &EGraph, id: u32| g.node(id).is_some_and(|n| n.kind == kind);
             // Where the drop's place is known, the Load image node under it takes the picture, and a drop elsewhere
             // makes a new one; where it isn't, a selected Load image node takes it.
             let target = match pointer {
@@ -714,32 +726,33 @@ impl App {
             let node = match target {
                 Some(id) => id,
                 None => {
-                    if !self.cat.contains_key("LoadImage") {
-                        self.set_status("This engine has no Load image node.", true);
+                    if !self.cat.contains_key(kind) {
+                        self.set_status(&format!("This engine has no {title} node."), true);
                         return;
                     }
                     let at = self.free_spot(
                         pointer
                             .map(|p| self.tab().canvas.to_canvas(p))
                             .unwrap_or(self.tab().canvas.center()),
-                        "LoadImage",
+                        kind,
                     );
-                    let id = self.tabs[self.cur].graph.add("LoadImage", at, &self.cat);
+                    let id = self.tabs[self.cur].graph.add(kind, at, &self.cat);
                     self.tab_mut().canvas.selected.clear();
                     self.tab_mut().canvas.selected.insert(id);
                     id
                 }
             };
-            let rgba = img.to_rgba8();
-            let size = [rgba.width() as usize, rgba.height() as usize];
-            self.upload_to(ctx, self.here(), node, name, bytes, size, rgba.as_raw());
+            let rgba = img.map(|i| i.to_rgba8());
+            let shown = rgba
+                .as_ref()
+                .map(|p| ([p.width() as usize, p.height() as usize], p.as_raw().as_slice()));
+            self.upload_to(ctx, self.here(), node, name, bytes, shown);
         }
     }
 
-    /// Uploads `bytes` (a picture named `name`, `size` and `rgba` decoded) for the Load image node `node` of tab
-    /// `tab`, which shows it at once and names the file when the engine has stored it. Not connected, the node keeps what
+    /// Uploads `bytes` (a file named `name`; a picture's size and RGBA in `shown`) for the Load image or Load audio node
+    /// `node` of tab `tab`, which shows a picture at once and names the file when the engine has stored it. Not connected, the node keeps what
     /// it has: it would seem to hold an image it does not.
-    #[allow(clippy::too_many_arguments)]
     fn upload_to(
         &mut self,
         ctx: &egui::Context,
@@ -747,8 +760,7 @@ impl App {
         node: u32,
         name: &str,
         bytes: Vec<u8>,
-        size: [usize; 2],
-        rgba: &[u8],
+        shown: Option<([usize; 2], &[u8])>,
     ) {
         self.upload_count += 1;
         let key = format!("{name}#{}", self.upload_count);
@@ -757,7 +769,7 @@ impl App {
                 let sent = c.upload(&key, bytes, None);
                 self.uploads.insert(sent, (tab, node));
                 self.set_status(&format!("Uploading {name}…"), false);
-                if tab == self.here() {
+                if let Some((size, rgba)) = shown.filter(|_| tab == self.here()) {
                     self.picture(ctx, node, size, rgba, Some([size[0] as u32, size[1] as u32]));
                 }
             }
@@ -973,14 +985,17 @@ impl App {
         });
     }
 
-    /// Along the canvas's edges: where a dragged file can go (the Load image node under it outlined), and the
+    /// Along the canvas's edges: where a dragged file can go (the Load image or Load audio node under it outlined), and the
     /// problems of the graph as a whole.
     fn canvas_notes(&self, ui: &mut egui::Ui) {
         if let Some(p) = self.drops.over(ui.ctx()) {
             let (t, g) = (&self.tab().canvas, &self.tab().graph);
             if let Some(r) = t
                 .node_at(p, g, &self.cat)
-                .filter(|id| g.node(*id).is_some_and(|n| n.kind == "LoadImage"))
+                .filter(|id| {
+                    g.node(*id)
+                        .is_some_and(|n| matches!(n.kind.as_str(), "LoadImage" | "LoadAudio"))
+                })
                 .and_then(|id| t.node_screen_rect(id, g, &self.cat))
             {
                 ui.painter().rect_stroke(

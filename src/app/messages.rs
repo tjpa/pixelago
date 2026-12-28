@@ -673,18 +673,23 @@ impl App {
         self.live_again();
     }
 
-    /// An uploaded image: the node that waits for it takes its name.
+    /// An uploaded image or sound: the node that waits for it takes its name.
     fn on_uploaded(&mut self, file: String, re: Option<u64>) {
         if let Some((tab, node)) = re.and_then(|r| self.uploads.remove(&r)) {
             self.lend(tab, |a| {
-                a.tab_mut().node_pic.insert(node, file.clone());
+                let sound = a.tab().graph.node(node).is_some_and(|n| n.kind == "LoadAudio");
+                if !sound {
+                    a.tab_mut().node_pic.insert(node, file.clone());
+                }
                 if let Some(n) = a.tab_mut().graph.nodes.iter_mut().find(|n| n.id == node) {
-                    n.lits.insert("image".into(), Input::Text(file.clone()));
+                    let input = if sound { "sound" } else { "image" };
+                    n.lits.insert(input.into(), Input::Text(file.clone()));
                 }
                 a.sync_json();
             });
         }
-        self.shared.want_files.insert("input".into());
+        let lists = ["input", pixelago_protocol::SOUNDS].map(String::from);
+        self.shared.want_files.extend(lists);
         self.ask_files(true);
         self.set_status(&format!("Uploaded as {file}."), false);
     }

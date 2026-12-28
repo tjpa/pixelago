@@ -497,20 +497,23 @@ impl App {
         }
     }
 
-    /// Chooses a picture for the Load image node `at` (its tab, its number) and uploads it. In the browser the dialog
+    /// Chooses a picture for the Load image node `at` (its tab, its number), or a sound for a Load audio node, and
+    /// uploads it. In the browser the dialog
     /// answers later: `browser_files` takes what comes.
     pub(super) fn choose_image(&mut self, ctx: &egui::Context, at: (u64, u32)) {
+        let sound = self.takes_sound(at);
+        let kinds: &[&str] = if sound { &["wav"] } else { &crate::picture::EXTENSIONS };
         #[cfg(target_arch = "wasm32")]
         {
-            let accept: Vec<String> = crate::picture::EXTENSIONS.iter().map(|e| format!(".{e}")).collect();
+            let accept: Vec<String> = kinds.iter().map(|e| format!(".{e}")).collect();
             self.files.pick_upload = None;
             self.files.pick_image = Some(at);
             crate::webfile::pick(ctx, &accept.join(","));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Choose an image")
-            .add_filter("Images", &crate::picture::EXTENSIONS)
+            .set_title(if sound { "Choose a sound" } else { "Choose an image" })
+            .add_filter(if sound { "Sounds" } else { "Images" }, kinds)
             .pick_file()
         {
             let name = path
@@ -524,10 +527,25 @@ impl App {
         }
     }
 
-    /// The picture file `name` chosen for the Load image node `at`: uploaded for it, if it is a picture and the node is
-    /// still there.
+    /// Whether the node `at` (its tab, its number) loads sounds.
+    fn takes_sound(&self, at: (u64, u32)) -> bool {
+        (self.tabs.iter().find(|t| t.id == at.0))
+            .and_then(|t| t.graph.node(at.1))
+            .is_some_and(|n| n.kind == "LoadAudio")
+    }
+
+    /// The file `name` chosen for the Load image or Load audio node `at`: uploaded for it, if it is a picture (or a
+    /// sound) and the node is still there.
     pub(super) fn take_image(&mut self, ctx: &egui::Context, at: (u64, u32), name: &str, bytes: Vec<u8>) {
         if !self.is_there(at) {
+            return;
+        }
+        if self.takes_sound(at) {
+            if is_sound(name) {
+                self.upload_to(ctx, at.0, at.1, name, bytes, None);
+            } else {
+                self.set_status(&format!("{name} is not a WAV file."), true);
+            }
             return;
         }
         let Some(img) = crate::picture::decode(&bytes) else {
@@ -536,7 +554,7 @@ impl App {
         };
         let rgba = img.to_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
-        self.upload_to(ctx, at.0, at.1, name, bytes, size, rgba.as_raw());
+        self.upload_to(ctx, at.0, at.1, name, bytes, Some((size, rgba.as_raw())));
     }
 
     /// Opens a graph (.json) or a picture from the machine the browser runs on, as if dropped on the
@@ -607,4 +625,9 @@ impl App {
             }
         }
     }
+}
+
+/// Whether a file's name is that of a sound Load audio reads.
+pub(super) fn is_sound(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".wav")
 }

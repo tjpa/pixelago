@@ -203,16 +203,33 @@ impl App {
                 self.paint_mask(id);
             }
         }
-        // a Load image node: pick its image from anywhere on disk
+        // a Load image or Load audio node: pick its file from anywhere on disk
         let one = (self.tab().canvas.selected.len() == 1)
             .then(|| self.tab().canvas.selected.iter().next().copied())
             .flatten()
-            .filter(|id| self.tab().graph.node(*id).is_some_and(|n| n.kind == "LoadImage"));
+            .filter(|id| {
+                self.tab()
+                    .graph
+                    .node(*id)
+                    .is_some_and(|n| matches!(n.kind.as_str(), "LoadImage" | "LoadAudio"))
+            });
         if let Some(id) = one {
+            let sound = self.tab().graph.node(id).is_some_and(|n| n.kind == "LoadAudio");
+            let (text, tip) = if sound {
+                (
+                    "Choose Sound…",
+                    "Upload a WAV file from anywhere on disk to the input folder for this node",
+                )
+            } else {
+                (
+                    "Choose Image…",
+                    "Upload an image from anywhere on disk to the input folder for this node",
+                )
+            };
             ui.add_space(8.0);
             if ui
-                .add_enabled(self.connected, egui::Button::new("Choose Image…"))
-                .on_hover_text("Upload an image from anywhere on disk to the input folder for this node")
+                .add_enabled(self.connected, egui::Button::new(text))
+                .on_hover_text(tip)
                 .clicked()
             {
                 self.choose_image(ctx, (self.here(), id));

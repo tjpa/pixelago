@@ -272,9 +272,9 @@ impl App {
 
     fn tool_list_models(&mut self, folder: &str) -> Out {
         let folder = folder.trim().trim_end_matches('/');
-        // (the input folder too: the user's pictures)
+        // (the input folder too: the user's pictures, and their sounds)
         let mut known = self.model_folders();
-        known.push("input".into());
+        known.extend(["input".to_string(), pixelago_protocol::SOUNDS.to_string()]);
         if !folder.is_empty() && !known.iter().any(|f| f == folder) {
             return error(format!(
                 "there is no folder {folder:?}; the folders: {}",
@@ -505,7 +505,7 @@ impl App {
                 };
                 // a file: as the folder lists it (a bare file name is found in its folder)
                 let s = match &spec.ui.folder {
-                    Some(f) if f != "input" && !s.is_empty() => match self.shared.files.get(f) {
+                    Some(f) if !pixelago_protocol::in_input(f) && !s.is_empty() => match self.shared.files.get(f) {
                         Some(names) => names
                             .iter()
                             .find(|n| **n == s || n.rsplit('/').next() == Some(s.as_str()))

@@ -2536,12 +2536,17 @@ impl App {
         self.put_file(&folder, path, on, spot, None);
     }
 
-    /// Adds Load image for the input `path` (a path in the input folder), its file set: the node `on` takes it if it
-    /// loads pictures, else a new one goes at `spot` (canvas points; None: where the user is looking).
+    /// Adds Load image (Load audio for a sound) for the input `path` (a path in the input folder), its file set: the
+    /// node `on` takes it if it loads that kind, else a new one goes at `spot` (canvas points; None: where the user is looking).
     pub(super) fn add_input(&mut self, path: &str, on: Option<u32>, spot: Option<Pos2>) {
+        if super::shell::is_sound(path) && self.cat.contains_key("LoadAudio") {
+            self.shared.want_files.insert(pixelago_protocol::SOUNDS.into());
+            self.put_file(pixelago_protocol::SOUNDS, path, on, spot, Some("LoadAudio"));
+            return;
+        }
         if pixelago_protocol::file_kind(path) != Some("image") {
             let kind = pixelago_protocol::file_kind(path).unwrap_or("file");
-            self.set_status(&format!("No node of this engine loads a {kind} yet."), true);
+            self.set_status(&format!("No node of this engine loads this kind of {kind} yet."), true);
             return;
         }
         self.put_file(INPUT, path, on, spot, Some("LoadImage"));

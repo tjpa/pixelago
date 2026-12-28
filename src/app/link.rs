@@ -457,7 +457,7 @@ mod tests {
     #[test]
     fn a_node_shows_no_image_the_engine_did_not_get() {
         let (ctx, mut a) = (egui::Context::default(), app());
-        a.upload_to(&ctx, a.here(), 1, "a.png", vec![0], [1, 1], &[0; 4]);
+        a.upload_to(&ctx, a.here(), 1, "a.png", vec![0], Some(([1, 1], &[0; 4])));
         assert!(a.tab().canvas.pictures.is_empty() && a.tab().error);
         a.handle_one(&ctx, 0.0, Incoming::Opened);
         a.picture(&ctx, 1, [1, 1], &[0; 4], None);

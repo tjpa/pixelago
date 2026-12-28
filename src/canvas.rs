@@ -56,7 +56,7 @@ use crate::widgets::value_widget;
 const WIDGET_ZOOM: f32 = 0.6;
 
 /// The height of the box with the button to choose a picture, on a node that lacks one.
-const PICK_H: f32 = 60.0;
+pub const PICK_H: f32 = 60.0;
 /// The size, at zoom 1, of a one-line value's text: a number's figures' (12 px in a field 26 high, so in a value
 /// row's field, `VALUE_H - 4` high, a little smaller).
 const ONE_LINE: f32 = 12.0 * (VALUE_H - 4.0) / 26.0;
@@ -1324,11 +1324,12 @@ impl Canvas {
         self.texts.contains_key(&n.id) || crate::editor::values::base_kind(&n.kind) == "ShowText"
     }
 
-    /// Whether a node takes a picture from the input folder and has none chosen: it shows a button to choose one where
-    /// the picture will be.
+    /// Whether a node takes a picture or a sound from the input folder and has none chosen: it shows a button to choose
+    /// one, where the picture will be.
     pub fn lacks_picture(&self, n: &ENode, t: Option<&NodeTypeSpec>) -> bool {
         let empty = |i: &pixelago_protocol::InputSpec| {
-            i.ui.image && !matches!(n.lits.get(&i.name), Some(pixelago_protocol::Input::Text(f)) if !f.is_empty())
+            crate::editor::takes_file(i).is_some()
+                && !matches!(n.lits.get(&i.name), Some(pixelago_protocol::Input::Text(f)) if !f.is_empty())
         };
         !n.collapsed && !self.pictures.contains_key(&n.id) && t.is_some_and(|t| t.inputs.iter().any(empty))
     }
@@ -2686,7 +2687,7 @@ impl Canvas {
         if self.shows_text(n) && lay.picture > 0.0 && !self.pictures.contains_key(&n.id) {
             changed |= self.shown_text(ui, rect, n, nr, lay, style, covered);
         }
-        if self.lacks_picture(n, Some(t)) && self.pick_box(ui, rect, n.id, nr, lay, style, covered) {
+        if self.lacks_picture(n, Some(t)) && self.pick_box(ui, rect, n, nr, lay, style, covered) {
             sh.choose = Some(n.id);
         }
         self.picture_buttons(ui, rect, n, nr, lay, covered, sh);
@@ -2775,7 +2776,7 @@ impl Canvas {
         &self,
         ui: &mut egui::Ui,
         rect: Rect,
-        id: u32,
+        n: &ENode,
         nr: Rect,
         lay: &NodeLayout,
         style: &std::sync::Arc<egui::Style>,
@@ -2787,18 +2788,19 @@ impl Canvas {
             return false;
         }
         let at = Rect::from_center_size(r.center() - vec2(0.0, 9.0 * z), vec2(116.0, VALUE_H) * z);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(("choose picture", id)));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(("choose picture", n.id)));
         child.set_style(style.clone());
         child.set_clip_rect(r.intersect(rect));
         if covered(r) {
             child.style_mut().visuals.disabled_alpha = 1.0;
             child.disable();
         }
-        let text = egui::RichText::new("Choose Image…").size(11.5 * z);
-        child
-            .put(at, egui::Button::new(text))
-            .on_hover_text("Choose an image on this computer")
-            .clicked()
+        let (text, tip) = match n.kind.as_str() {
+            "LoadAudio" => ("Choose Sound…", "Choose a sound on this computer: a WAV file"),
+            _ => ("Choose Image…", "Choose an image on this computer"),
+        };
+        let text = egui::RichText::new(text).size(11.5 * z);
+        child.put(at, egui::Button::new(text)).on_hover_text(tip).clicked()
     }
 
     /// The text a run shows, in its box under the node's rows: selectable, scrolling inside the box, with its grip
@@ -3844,6 +3846,24 @@ mod tests {
     }
 
     /// A node that lacks its picture has a box with a button for one, gone once a picture is named or the node folded.
+    #[test]
+    fn a_node_without_its_sound_has_a_box_to_choose_one() {
+        let t: NodeTypeSpec = serde_json::from_str(
+            r#"{"type":"LoadAudio","output":false,"outputs":[],
+                "inputs":[{"name":"sound","kind":"text","folder":"sounds"}]}"#,
+        )
+        .unwrap();
+        let mut n = ENode {
+            kind: "LoadAudio".into(),
+            ..Default::default()
+        };
+        let c = Canvas::default();
+        assert!(c.lacks_picture(&n, Some(&t)));
+        n.lits
+            .insert("sound".into(), pixelago_protocol::Input::Text("a.wav".into()));
+        assert!(!c.lacks_picture(&n, Some(&t)));
+    }
+
     #[test]
     fn a_node_without_its_picture_has_a_box_to_choose_one() {
         let t: NodeTypeSpec = serde_json::from_str(

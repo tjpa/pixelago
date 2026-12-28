@@ -240,7 +240,11 @@ impl App {
         let mut v: Vec<String> = Vec::new();
         for t in &self.catalog {
             for i in &t.inputs {
-                if let Some(f) = i.ui.folder.as_ref().filter(|f| *f != "input" && !v.contains(f)) {
+                if let Some(f) =
+                    i.ui.folder
+                        .as_ref()
+                        .filter(|f| !pixelago_protocol::in_input(f) && !v.contains(f))
+                {
                     v.push(f.clone());
                 }
             }

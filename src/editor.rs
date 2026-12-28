@@ -981,6 +981,17 @@ pub fn node_height(t: Option<&NodeTypeSpec>) -> f32 {
     node_layout(t).height
 }
 
+/// The kind of file from the input folder an input takes ("image" or "audio"), which the app uploads for it.
+pub fn takes_file(i: &pixelago_protocol::InputSpec) -> Option<&'static str> {
+    if i.ui.image {
+        Some("image")
+    } else if i.ui.folder.as_deref() == Some(pixelago_protocol::SOUNDS) {
+        Some("audio")
+    } else {
+        None
+    }
+}
+
 /// The room a node laid out at its own width leaves under its rows for what it will show once run: a picture chosen
 /// on an input that names an image, as Load image's (its picture is not there yet when the graph is laid out), the
 /// tallest it shows one, as wide as the node and 1.5 times that (canvas::layout_of); Show text's box for its text
@@ -989,6 +1000,8 @@ pub fn picture_room(t: Option<&NodeTypeSpec>) -> f32 {
     let shows = t.is_some_and(|t| t.inputs.iter().any(|i| i.ui.image));
     if shows {
         (NODE_W - 16.0) * 1.5 + 8.0
+    } else if t.is_some_and(|t| t.inputs.iter().any(|i| takes_file(i) == Some("audio"))) {
+        crate::canvas::PICK_H
     } else if t.is_some_and(|t| values::base_kind(&t.name) == "ShowText") {
         SHOWN_H
     } else {

@@ -151,7 +151,7 @@ impl App {
                 continue;
             };
             for inp in &spec.inputs {
-                let Some(folder) = inp.ui.folder.as_deref().filter(|f| *f != "input") else {
+                let Some(folder) = inp.ui.folder.as_deref().filter(|f| !pixelago_protocol::in_input(f)) else {
                     continue;
                 };
                 let Some(Input::Text(file)) = n.inputs.get(&inp.name) else {
