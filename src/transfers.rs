@@ -310,9 +310,11 @@ impl Transfers {
         self.list.retain(|t| !t.play || !matches!(t.state, State::Failed(_)));
     }
 
-    /// Forgets the files being got to be played, but for `path`.
+    /// Forgets the videos being got to be played, but for `path` (a sound or a text is opened outside, whatever is shown).
     pub fn forget_plays(&mut self, but: Option<&str>) {
-        self.list.retain(|t| !t.play || but == Some(t.path.as_str()));
+        let video = |t: &Transfer| pixelago_protocol::file_kind(&t.path) == Some("video");
+        self.list
+            .retain(|t| !t.play || !video(t) || but == Some(t.path.as_str()));
     }
 
     fn add(&mut self, root: &str, path: &str, size: u64, way: Way) {

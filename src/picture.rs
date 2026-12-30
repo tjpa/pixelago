@@ -126,6 +126,12 @@ fn jpeg_graph(bytes: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice(&text).ok()
 }
 
+/// The workflow inside a FLAC or WAV Pixelago saved.
+pub fn sound_graph(bytes: &[u8]) -> Option<serde_json::Value> {
+    let text = pixelago_protocol::sound_text::read(&mut std::io::Cursor::new(bytes))?;
+    serde_json::from_str(&text).ok()
+}
+
 /// The workflow inside an MP4 Pixelago saved: the text its index's metadata has under `pixelago`'s key.
 pub fn video_graph(bytes: &[u8]) -> Option<serde_json::Value> {
     /// The boxes in `b`: each one's name and contents (a size of 1: the size is 64 bits, after the name).

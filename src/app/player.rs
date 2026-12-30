@@ -41,7 +41,7 @@ fn forget_old(dir: &std::path::Path, kept: std::time::Duration) {
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|t| t > kept);
         let name = f.file_name().to_string_lossy().trim_end_matches(".part").to_string();
-        if old && pixelago_protocol::file_kind(&name) == Some("video") {
+        if old && matches!(pixelago_protocol::file_kind(&name), Some("video" | "audio" | "text")) {
             let _ = std::fs::remove_file(f.path());
         }
     }
@@ -96,11 +96,39 @@ impl App {
         }
     }
 
+    /// Opens a sound or a text of the input or output folder in the desktop's own program for it, once it is here; the
+    /// browser downloads it.
+    pub(super) fn open_outside(&mut self, folder: &str, name: &str) {
+        #[cfg(target_arch = "wasm32")]
+        if !self.download_original(&format!("{folder}/{name}")) {
+            self.set_status("Not connected: the file cannot be downloaded.", true);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !self.transfers_supported() {
+                self.set_status("Not connected: the file cannot be opened.", true);
+                return;
+            }
+            let dir = crate::dirs::pixelago_cache().join("play");
+            forget_old(&dir, KEPT);
+            let sink = Sink::Path {
+                to: dir.join(base_of(name)),
+                free: true,
+                file: None,
+            };
+            let file = base_of(name);
+            match self.transfers.play(folder, name, sink) {
+                true => self.set_status(&format!("Opening {file}…"), false),
+                false => self.set_status(&format!("{file} is being downloaded: open it once it is here."), true),
+            }
+        }
+    }
+
     /// The video `path` (in its folder) is here, at `at`: it plays in the viewer, if that still waits for it, or in the
     /// desktop's own player.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn play_file(&mut self, path: &str, at: &std::path::Path) {
-        if !self.plays_here() {
+        if !self.plays_here() || pixelago_protocol::file_kind(path) != Some("video") {
             return self.play_outside(at, None);
         }
         let Some(v) = self.viewer.as_mut().filter(|v| v.waits_for(path)) else {
@@ -113,17 +141,19 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn play_outside(&mut self, at: &std::path::Path, why: Option<&str>) {
         let name = at.file_name().unwrap_or_default().to_string_lossy().to_string();
-        // (never anything but a video: what else a file is, a desktop might run)
-        if pixelago_protocol::file_kind(&name) != Some("video") {
-            self.set_status(&format!("{name} is not a video."), true);
-            return;
-        }
+        // (never anything but these: what else a file is, a desktop might run)
+        let player = match pixelago_protocol::file_kind(&name) {
+            Some("video") => "video player",
+            Some("audio") => "music player",
+            Some("text") => "text editor",
+            _ => return self.set_status(&format!("{name} is not a video, a sound or a text."), true),
+        };
         match crate::dirs::open(at) {
             Ok(()) => {
                 let why = why.map_or(String::new(), |w| format!(" Pixelago does not play it: {w}."));
-                self.set_status(&format!("Opened {name} in your video player.{why}"), false)
+                self.set_status(&format!("Opened {name} in your {player}.{why}"), false)
             }
-            Err(e) => self.set_status(&format!("Cannot open a video player: {e}"), true),
+            Err(e) => self.set_status(&format!("Cannot open a {player}: {e}"), true),
         }
     }
 
@@ -388,6 +418,22 @@ mod tests {
         )
     }
 
+    /// A sound or a text opens in the desktop's own program, and is got whatever the viewer shows; nothing else is.
+    #[test]
+    fn a_sound_or_a_text_opens_outside() {
+        let mut a = app();
+        a.view_file("output", "a.flac");
+        assert!(a.tab().status.starts_with("Not connected"));
+        (a.connected, a.protocol) = (true, pixelago_protocol::PROTOCOL);
+        a.view_file("output", "s/a.flac");
+        assert_eq!(a.tab().status, "Opening a.flac…");
+        assert!(a.viewer.is_none() && a.transfers.list.len() == 1);
+        a.transfers.forget_plays(None);
+        assert_eq!(a.transfers.list.len(), 1);
+        a.play_file("run.sh", std::path::Path::new("run.sh"));
+        assert_eq!(a.tab().status, "run.sh is not a video, a sound or a text.");
+    }
+
     /// A video a run saved: its first frame on the node with its size and length, offered to play and to download.
     #[test]
     fn a_saved_video_is_on_its_node_to_play() {
@@ -483,10 +529,10 @@ mod tests {
     }
 
     #[test]
-    fn only_old_videos_are_deleted_from_the_players_folder() {
+    fn only_old_files_it_opened_are_deleted_from_the_players_folder() {
         let dir = std::env::temp_dir().join(format!("pixelago-play-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for f in ["a.mp4", ".b.webm.part", "notes.txt"] {
+        for f in ["a.mp4", ".b.webm.part", "notes.json"] {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         forget_old(&dir, KEPT);
@@ -498,8 +544,8 @@ mod tests {
             .flatten()
             .map(|f| f.file_name())
             .collect();
-        assert_eq!(left, ["notes.txt"]);
-        std::fs::remove_file(dir.join("notes.txt")).unwrap();
+        assert_eq!(left, ["notes.json"]);
+        std::fs::remove_file(dir.join("notes.json")).unwrap();
         std::fs::remove_dir(&dir).unwrap();
     }
 }

@@ -58,6 +58,17 @@ To get a different image each time, set the seed to change after each run.
 - Nodes marked **cached** won't run again, because nothing they depend on has changed.
 - The **Queue** tab shows what's waiting. You can reorder or cancel runs there. Below it is a history of past runs,
   and you can open the workflow of any of them.
+- **Pause** in the Queue tab lets the running job finish and starts no other, such as when you want the graphics card for
+  a game. **Engine > Free memory** then gives the card its memory back. **Resume**, there or beside **Run**, goes on.
+- Runs that were waiting when Pixelago closed are still there the next time, paused until you press **Resume**. The
+  one that was running starts again from its beginning.
+
+Images, video, sound and text can all be saved: **Save image**, **Save video**, **Save audio** and **Save text** write to
+the outputs folder, listed in the **Outputs** panel. Images and sound are always saved without loss of quality, so you can use
+them as inputs again.
+
+To extend an image, open the template *Edit an image*, put a **Pad image** between **Load image** and the nodes it
+goes to, and ask for the grey areas to be filled, saying what belongs there. **Crop image** takes a part of an image.
 
 ## Images and workflows
 

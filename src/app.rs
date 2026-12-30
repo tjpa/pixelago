@@ -670,6 +670,13 @@ impl App {
                 }
                 return;
             }
+            if kind == Some("audio")
+                && on != Some("audio")
+                && let Some(v) = crate::picture::sound_graph(&bytes)
+            {
+                self.open_made(name, &v, " (drop it on a Load audio node to use the sound)");
+                return;
+            }
             if matches!(kind, Some("audio" | "video")) {
                 match pixelago_protocol::is_sound_file(name) {
                     true => self.upload_file(ctx, name, bytes, "LoadAudio", None, pointer),

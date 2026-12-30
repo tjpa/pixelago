@@ -456,6 +456,14 @@ fn media_icon(p: &egui::Painter, c: Pos2, kind: &str, color: Color32, k: f32) {
     }
 }
 
+/// A file that has no picture to show: a sound, a video, or a page for any other.
+pub(super) fn file_icon(p: &egui::Painter, c: Pos2, name: &str, color: Color32, k: f32) {
+    match pixelago_protocol::file_kind(name) {
+        Some(kind @ ("audio" | "video")) => media_icon(p, c, kind, color, k),
+        _ => crate::icons::paint(p, c, crate::icons::Icon::Workflows, color, 15.0 * k),
+    }
+}
+
 /// A folder's chevron: down when open, right when closed.
 fn chevron(p: &egui::Painter, c: Pos2, open: bool, color: Color32) {
     let s = Stroke::new(1.3, color);
@@ -1635,7 +1643,7 @@ impl App {
                                         }
                                     }
                                 }
-                                Some(kind) => media_icon(&p, pic.center(), kind, tint, (cell / 48.0).clamp(1.0, 3.0)),
+                                Some(_) => file_icon(&p, pic.center(), path, tint, (cell / 48.0).clamp(1.0, 3.0)),
                                 None if cx.root == MODELS => crate::icons::paint(
                                     &p,
                                     pic.center(),
@@ -2007,6 +2015,14 @@ impl App {
                         acts.push(Act::View(p.clone()));
                         ui.close();
                     }
+                    if let [p] = files.as_slice()
+                        && matches!(pixelago_protocol::file_kind(p), Some("audio" | "text"))
+                        && self.connected
+                        && ui.button("Open").clicked()
+                    {
+                        acts.push(Act::View(p.clone()));
+                        ui.close();
+                    }
                     if let [p] = pics.as_slice()
                         && ui.button("View").clicked()
                     {
@@ -2288,10 +2304,9 @@ impl App {
             }
             Act::CopyIn(paths, to) => self.copy_in(paths, to, |_| CopyFor::Inputs),
             Act::View(path) => self.view_file(root, &path),
-            Act::Show(path) if pixelago_protocol::file_kind(&path) == Some("video") => self.view_file(root, &path),
             Act::Show(path) => match pixelago_protocol::file_kind(&path) {
                 Some("image") => self.open_image(root, &path),
-                Some(k) => self.set_status(&format!("Pixelago does not show {k} yet."), false),
+                Some(_) => self.view_file(root, &path),
                 None => {}
             },
             // (asked for by `file_browser`, which has the context a dialog needs)

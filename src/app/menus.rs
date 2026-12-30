@@ -567,6 +567,11 @@ impl App {
                     }
                 }
                 ui.separator();
+                let paused = self.runs.paused;
+                let name = if paused { "Resume queue" } else { "Pause queue" };
+                if item(ui, name, "", self.can_pause()) {
+                    self.pause_queue(!paused);
+                }
                 if item(ui, "Free memory", "", self.connected) {
                     self.free_memory();
                 }

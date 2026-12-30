@@ -330,6 +330,15 @@ impl App {
     pub(super) fn agent_watch(&mut self, m: &ServerMsg, re: Option<u64>, now: f64) {
         let Some(w) = &mut self.agent.run else { return };
         match m {
+            // (it would wait for as long as the queue is paused: the person may resume it)
+            ServerMsg::Queued { .. } if re == Some(w.sent) && self.runs.paused => {
+                self.agent.run = None;
+                let r = serde_json::json!({
+                    "outcome": "queued",
+                    "note": "The queue is paused. It runs once the person presses Resume beside Run.",
+                });
+                self.agent_result(r.to_string(), Vec::new(), now);
+            }
             ServerMsg::Queued { job, .. } if re == Some(w.sent) => w.job = Some(*job),
             _ if m.job().is_none() || m.job() != w.job => {}
             ServerMsg::Text { node, text, .. } => {

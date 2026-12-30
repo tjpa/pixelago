@@ -23,6 +23,10 @@ pub struct Runs {
     /// the engine's queue, as last told (protocol 5)
     pub running: Option<QueuedJob>,
     pub waiting: Vec<QueuedJob>,
+    /// (protocol 26) no waiting run starts until the queue is resumed
+    pub paused: bool,
+    /// whether the engine told its queue since the connection
+    pub told: bool,
     pub history: Vec<RunSummary>,
     /// this window's jobs that have not ended, with the nodes each leaves out (needing a muted node)
     pub mine: BTreeMap<u64, BTreeSet<u32>>,
@@ -240,6 +244,10 @@ impl App {
                         }
                     }
                     self.run_button(ui, now, can_run);
+                    // (paused, nothing Run queues would start: said where it is pressed)
+                    if self.runs.paused && self.pause_button(ui) {
+                        self.pause_queue(false);
+                    }
                     // (the mode as Run's menu may just have set it: its count's range follows)
                     let mode = self.tab().run_mode.mode;
                     // the count: Run's runs; Repeat's (none: until stopped)
@@ -318,7 +326,9 @@ impl App {
         if self.runs.current.is_none() {
             self.lend(tab, |a| {
                 a.set_status(
-                    &if ahead > 0 {
+                    &if a.runs.paused {
+                        "Queued. The queue is paused: press Resume to run it.".into()
+                    } else if ahead > 0 {
                         format!("Queued behind {}.", crate::words::count(ahead as usize, "job", "jobs"))
                     } else {
                         "Queued.".into()
@@ -373,6 +383,58 @@ impl App {
         self.runs.current = None;
         self.runs.running = None;
         self.runs.waiting.clear();
+        self.runs.paused = false;
+        self.runs.told = false;
+    }
+
+    /// The engine's queue. The first told after connecting may hold runs from before the engine stopped, which wait
+    /// for someone to resume them: said once.
+    pub(super) fn on_queue(&mut self, running: Option<QueuedJob>, waiting: Vec<QueuedJob>, paused: bool) {
+        let first = !std::mem::replace(&mut self.runs.told, true);
+        self.runs.running = running;
+        self.runs.waiting = waiting;
+        self.runs.paused = paused;
+        let n = self.runs.waiting.len();
+        if first && paused && n > 0 {
+            let runs = crate::words::count(n, "run is", "runs are");
+            let said = format!("The queue is paused: {runs} waiting. Press Resume to go on.");
+            self.note(&said, false);
+            self.set_status(&said, false);
+        }
+    }
+
+    /// Whether the engine can pause its queue.
+    pub(super) fn can_pause(&self) -> bool {
+        self.connected && pixelago_protocol::supports(self.protocol, pixelago_protocol::Feature::PauseQueue)
+    }
+
+    /// Pauses the queue once the running job ends, or resumes it.
+    pub(super) fn pause_queue(&mut self, paused: bool) {
+        self.send(ClientMsg::PauseQueue { paused });
+        self.set_status(
+            match (paused, self.runs.running.is_some()) {
+                (false, _) => "Queue resumed.",
+                (true, true) => "The queue pauses when the running job ends.",
+                (true, false) => "Queue paused.",
+            },
+            false,
+        );
+    }
+
+    /// Pause, or Resume while the queue is paused, and what each does.
+    fn pause_button(&self, ui: &mut egui::Ui) -> bool {
+        let (name, tip) = match self.runs.paused {
+            true => ("Resume", "Start the waiting runs"),
+            false => (
+                "Pause",
+                "Let the running job end and start no other, such as to use the graphics card for something else",
+            ),
+        };
+        let button = match self.runs.paused {
+            true => ui.add(theme::primary(name)),
+            false => ui.add(theme::ghost(name)),
+        };
+        button.on_hover_text(tip).clicked()
     }
 
     /// Run, as the shown tab's mode makes it, and beside it ▾, the modes. Once: Run queues the count's runs. Live and
@@ -523,6 +585,7 @@ impl App {
         // history rows in view with no thumbnail yet
         let mut need: Vec<String> = Vec::new();
         let mut open: Option<u64> = None;
+        let mut pause = false;
         egui::ScrollArea::vertical().show(ui, |ui| {
             theme::section(ui, "Running");
             match &self.runs.running {
@@ -555,13 +618,18 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                theme::section(ui, &format!("Waiting · {}", self.runs.waiting.len()));
-                if !self.runs.waiting.is_empty() {
+                let paused = if self.runs.paused { " · paused" } else { "" };
+                theme::section(ui, &format!("Waiting · {}{paused}", self.runs.waiting.len()));
+                if !self.runs.waiting.is_empty() || self.can_pause() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(theme::ghost("Cancel all"))
-                            .on_hover_text("Cancel every waiting job")
-                            .clicked()
+                        if self.can_pause() {
+                            pause = self.pause_button(ui);
+                        }
+                        if !self.runs.waiting.is_empty()
+                            && ui
+                                .add(theme::ghost("Cancel all"))
+                                .on_hover_text("Cancel every waiting job")
+                                .clicked()
                         {
                             for j in &self.runs.waiting {
                                 if let Some(c) = self.conn.as_mut() {
@@ -587,12 +655,20 @@ impl App {
                             .font(theme::mono(11.0))
                             .color(theme::faint()),
                     );
-                    ui.label(RichText::new(job_name(&j.label, j.job)).color(theme::text_body()));
-                    ui.label(
-                        RichText::new(format!("#{}{}", j.job, if j.mine { "" } else { " · another window" }))
+                    // (cut short to leave room for its number and the row's buttons)
+                    ui.scope(|ui| {
+                        ui.set_max_width((ui.available_width() - 180.0).max(40.0));
+                        let name = RichText::new(job_name(&j.label, j.job)).color(theme::text_body());
+                        ui.add(egui::Label::new(name).truncate());
+                    });
+                    let number = ui.label(
+                        RichText::new(format!("#{}", j.job))
                             .font(theme::mono(11.0))
                             .color(theme::faint()),
                     );
+                    if !j.mine {
+                        number.on_hover_text("From another window, or from before this one connected");
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if ui.add(theme::ghost("×")).on_hover_text("Cancel it").clicked() {
@@ -665,8 +741,11 @@ impl App {
                 // frame)
                 let first = r.images.first().or(r.videos.first());
                 let tex = first.and_then(|name| self.thumb("output", name, THUMB));
+                // (a run that saved only a sound or a text shows what it is; a click opens it)
+                let first = first.or(r.files.first());
                 if tex.is_none()
                     && let Some(name) = first
+                    && !r.files.contains(name)
                 {
                     need.push(name.clone());
                 }
@@ -688,6 +767,10 @@ impl App {
                         p.rect_filled(rect, 4.0, theme::field());
                         // a run with no picture says how it ended: a stop for one stopped, a cross for one refused or
                         // failed (a done one's picture is on its way)
+                        let file = r.files.first().filter(|_| r.outcome == "done");
+                        if let Some(name) = file {
+                            super::files::file_icon(&p, rect.center(), name, theme::muted(), 1.2);
+                        }
                         match r.outcome.as_str() {
                             "done" => {}
                             "interrupted" => {
@@ -804,15 +887,64 @@ impl App {
         if let Some(m) = act {
             self.send(m);
         }
+        if pause {
+            self.pause_queue(!self.runs.paused);
+        }
         if let Some(job) = open {
             self.send(ClientMsg::GetRun { job });
         }
         if let Some(name) = show {
-            if pixelago_protocol::file_kind(&name) == Some("video") {
-                self.view_file("output", &name);
-            } else {
-                self.open_output_image(&name);
+            match pixelago_protocol::file_kind(&name) {
+                Some("video" | "audio" | "text") => self.view_file("output", &name),
+                _ => self.open_output_image(&name),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{Test, shell::Shell};
+    use pixelago_protocol::ServerMsg;
+
+    /// Runs that waited when the engine stopped are told of once, as the engine first tells its queue; while it is
+    /// paused, Run says that nothing starts yet.
+    #[test]
+    fn a_paused_queue_says_so() {
+        let ctx = egui::Context::default();
+        let mut a = App::with(
+            Shell::with(crate::settings::Settings::default()),
+            "ws://127.0.0.1:1".into(),
+            Test::default(),
+        );
+        let queue = |jobs: &[u64], paused| ServerMsg::Queue {
+            running: None,
+            waiting: jobs
+                .iter()
+                .map(|j| QueuedJob {
+                    job: *j,
+                    label: String::new(),
+                    mine: false,
+                    submitted: 0,
+                })
+                .collect(),
+            paused,
+        };
+        let tell = |a: &mut App, m| a.handle_one(&ctx, 0.0, crate::conn::Incoming::Msg(m, None));
+        tell(&mut a, queue(&[4, 5], true));
+        assert_eq!(
+            a.tab().status,
+            "The queue is paused: 2 runs are waiting. Press Resume to go on."
+        );
+        a.set_status("x", false);
+        tell(&mut a, queue(&[4], true));
+        assert_eq!((a.tab().status.as_str(), a.runs.paused), ("x", true));
+        a.on_queued(6, 1, None);
+        assert!(a.tab().status.contains("press Resume"));
+        tell(&mut a, queue(&[], false));
+        a.on_queued(7, 1, None);
+        assert_eq!(a.tab().status, "Queued behind 1 job.");
+        assert!(!a.can_pause(), "not connected");
     }
 }

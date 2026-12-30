@@ -267,10 +267,11 @@ impl App {
                 self.open_value(Some(name), &graph);
                 self.opened_now();
             }
-            ServerMsg::Queue { running, waiting } => {
-                self.runs.running = running;
-                self.runs.waiting = waiting;
-            }
+            ServerMsg::Queue {
+                running,
+                waiting,
+                paused,
+            } => self.on_queue(running, waiting, paused),
             ServerMsg::Ran { run } => self.on_ran(run),
             ServerMsg::History { runs } => self.runs.history = runs,
             ServerMsg::Cache { cache } => self.on_cache(cache),
@@ -284,6 +285,9 @@ impl App {
             ServerMsg::RunGraph { run, graph } => self.open_run(run.job, &graph),
             // (a conversation's text and answer, protocol 14: this frontend does not chat yet)
             ServerMsg::ChatDelta { .. } | ServerMsg::ChatDone { .. } => {}
+            ServerMsg::OutputFile { name, .. } => {
+                self.set_status(&format!("Saved {}.", super::files::base_of(&name)), false);
+            }
             ServerMsg::Text { node, text, .. } => {
                 self.tab_mut().canvas.texts.insert(node, text);
             }

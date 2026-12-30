@@ -410,8 +410,10 @@ impl App {
 
     /// Opens the viewer on a file of the input or output folder: it shows once the engine has sent it. A video plays.
     pub(super) fn view_file(&mut self, folder: &str, name: &str) {
-        if pixelago_protocol::file_kind(name) == Some("video") {
-            return self.play_video(folder, name);
+        match pixelago_protocol::file_kind(name) {
+            Some("video") => return self.play_video(folder, name),
+            Some("audio" | "text") => return self.open_outside(folder, name),
+            _ => {}
         }
         if !self.connected {
             self.set_status("Not connected: the image cannot be opened.", true);
