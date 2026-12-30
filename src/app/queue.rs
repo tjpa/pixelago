@@ -594,9 +594,13 @@ impl App {
                         theme::dot(ui, theme::accent(), 3.5);
                         ui.label(RichText::new(job_name(&j.label, j.job)).color(theme::text()));
                         ui.label(
-                            RichText::new(format!("#{}{}", j.job, if j.mine { "" } else { " · another window" }))
-                                .font(theme::mono(11.0))
-                                .color(theme::faint()),
+                            RichText::new(format!(
+                                "#{}{}",
+                                j.job,
+                                if j.mine { "" } else { " · not from this window" }
+                            ))
+                            .font(theme::mono(11.0))
+                            .color(theme::faint()),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.add(theme::danger("Stop")).clicked() {
