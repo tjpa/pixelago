@@ -1,7 +1,8 @@
 # Pixelago
 
-Pixelago generates images locally on your own computer using a node-based interface. Choose a workflow, type a prompt, press Run and see the result on the
-canvas. A fast desktop app for Linux and Windows with its own engine, written in Rust and CUDA.
+Pixelago generates images, video and text locally on your own computer using a node-based interface. Choose a workflow,
+type a prompt, press Run and see the result on the canvas. A fast desktop app for Linux and Windows with its own engine,
+written in Rust and CUDA.
 
 ![A text-to-image workflow in Pixelago, with the finished image of a bakery beside it](docs/images/pixelago.png)
 
@@ -18,8 +19,8 @@ Pixelago is new and still changing. Expect rough edges and please
 - **Work isn't repeated.** Change one setting and only the nodes it affects run again.
 - **Images and videos remember how they were made.** Drop one you saved onto the canvas to get its workflow back.
 - **Smaller cards work too.** A model that doesn't fit in GPU memory is streamed through it in pieces. That is slower,
-  but the image gets made.
-- **Stays on your computer.** Models run locally and nothing about your images or prompts is sent anywhere.
+  but it gets there.
+- **Stays on your computer.** Models run locally and nothing about your prompts or what you make is sent anywhere.
 
 ## What you need
 
@@ -84,7 +85,7 @@ that. Finished images go to the specified outputs folder (for Windows, `Pixelago
 
 ## Models
 
-Pixelago comes with 31 templates for these models. The size is for the smallest template's files together.
+Pixelago comes with 32 templates for these models. The size is for the smallest template's files together.
 
 | Model | Templates | Size | Files | Licence |
 | --- | --- | --- | --- | --- |
