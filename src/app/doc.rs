@@ -75,6 +75,7 @@ impl App {
         t.canvas.progress.clear();
         t.canvas.problems.clear();
         t.canvas.graph_problems.clear();
+        t.canvas.failed = None;
         t.canvas.pictures.clear();
         t.textures.clear();
         t.node_pic.clear();

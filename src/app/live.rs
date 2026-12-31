@@ -210,6 +210,7 @@ impl App {
             t.canvas.status.clear();
             t.canvas.progress.clear();
             t.canvas.times.clear();
+            t.canvas.failed = None;
         }
         let problems = std::mem::take(&mut self.live.problems);
         self.mark_problems(&problems);

@@ -562,6 +562,7 @@ impl App {
             self.need_models(rows, now);
         }
         // the engine's word (the check's marks, the same problems, give way to it)
+        self.tab_mut().canvas.failed = None;
         self.mark_problems(&problems);
         let lines = self.problem_lines(&problems);
         // (missing models have their window; anything else, the card)
@@ -620,7 +621,7 @@ impl App {
     }
 
     /// A run failed (at `node`, if it names one).
-    fn on_failed(&mut self, error: String, node: Option<u32>, code: Option<String>) {
+    pub(super) fn on_failed(&mut self, error: String, node: Option<u32>, code: Option<String>) {
         self.tab_mut().run_mode.failed();
         let title = node
             .and_then(|n| self.tab().graph.node(n))
@@ -657,6 +658,7 @@ impl App {
             }
         }
         if let Some(n) = node {
+            self.tab_mut().canvas.failed = Some((n, said.clone()));
             self.tab_mut()
                 .canvas
                 .problems

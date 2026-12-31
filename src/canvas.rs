@@ -650,6 +650,8 @@ pub struct Canvas {
     pub problems: HashMap<u32, Vec<(Option<String>, String)>>,
     /// problems that name no node
     pub graph_problems: Vec<String>,
+    /// the node the last run failed at, and why: marked with the problems until the graph is edited or run again
+    pub failed: Option<(u32, String)>,
     /// each finished node's time, ms
     pub times: HashMap<u32, u64>,
     /// stacking: a node raised later is drawn above (and hit before) one raised earlier
@@ -1074,6 +1076,7 @@ impl Default for Canvas {
             notices: HashMap::new(),
             problems: HashMap::new(),
             graph_problems: Vec::new(),
+            failed: None,
             times: HashMap::new(),
             z: HashMap::new(),
             z_next: 0,
@@ -1573,6 +1576,12 @@ impl Canvas {
                 (n.id, (self.node_rect(rect, n.pos, &lay), t, lay))
             })
             .collect()
+    }
+
+    /// The run ended: the nodes it did not get to, or was at, are waiting for nothing any more.
+    pub fn end_run(&mut self) {
+        self.status
+            .retain(|_, s| !matches!(s, NodeStatus::Queued | NodeStatus::Running));
     }
 
     /// Fits every node in view.

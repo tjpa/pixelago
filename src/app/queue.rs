@@ -351,6 +351,7 @@ impl App {
         t.canvas.times.clear();
         t.canvas.problems.clear();
         t.canvas.graph_problems.clear();
+        t.canvas.failed = None;
         for id in self.runs.mine.get(&job).cloned().unwrap_or_default() {
             self.tab_mut()
                 .canvas
@@ -371,6 +372,7 @@ impl App {
             self.runs.current = None;
             self.tab_mut().progress = None;
             self.tab_mut().ended = now;
+            self.tab_mut().canvas.end_run();
         }
     }
 
@@ -385,6 +387,9 @@ impl App {
         self.runs.waiting.clear();
         self.runs.paused = false;
         self.runs.told = false;
+        for t in &mut self.tabs {
+            t.canvas.end_run();
+        }
     }
 
     /// The engine's queue. The first told after connecting may hold runs from before the engine stopped, which wait

@@ -93,7 +93,8 @@ fn ours(p: &Problem) -> bool {
 }
 
 impl App {
-    /// Marks `problems` on the nodes of the tab worked on, in place of those marked before.
+    /// Marks `problems` on the nodes of the tab worked on, in place of those marked before. The node the last run
+    /// failed at goes on saying why.
     pub(super) fn mark_problems(&mut self, problems: &[Problem]) {
         let t = &mut self.tabs[self.cur];
         t.canvas.problems.clear();
@@ -105,6 +106,9 @@ impl App {
                 Some(n) => t.canvas.problems.entry(n).or_default().push((p.input.clone(), words)),
                 None => t.canvas.graph_problems.push(words),
             }
+        }
+        if let Some((n, why)) = t.canvas.failed.clone() {
+            t.canvas.problems.entry(n).or_default().push((None, why));
         }
     }
 
@@ -327,5 +331,48 @@ mod tests {
         a.failure = Some(Failure::of("Decode failed".into(), "no", None));
         a.follow_fixes();
         assert!(a.failure.is_some());
+    }
+
+    /// The node a run failed at stays marked when the graph is checked again (the engine tells its cache after each
+    /// run), until the graph is edited; the nodes that never got to run are not left waiting.
+    #[test]
+    fn a_failed_run_stays_marked_until_the_graph_is_edited() {
+        use crate::canvas::NodeStatus;
+        let mut a = app();
+        let (pic, smp) = (add(&mut a, "LoadImage"), add(&mut a, "Sample"));
+        a.runs.mine.insert(5, [pic, smp].into());
+        let here = a.here();
+        a.wfs.jobs.insert(5, here);
+        a.on_started(5, 2.0);
+        let t = a.tab_mut();
+        t.canvas.status.insert(pic, NodeStatus::Running);
+        t.canvas.status.insert(smp, NodeStatus::Queued);
+        a.on_failed(format!("node {pic}: no such picture"), Some(pic), None);
+        a.on_ended(Some(5), 3.0);
+        a.live.checked = true;
+        a.show_live();
+        let t = a.tab();
+        assert_eq!(t.canvas.problems[&pic].len(), 1);
+        assert_eq!(t.canvas.status.get(&pic), Some(&NodeStatus::Failed));
+        assert_eq!(t.canvas.status.get(&smp), None);
+        // (an edit after its end)
+        a.tab_mut().ended = -1.0;
+        a.show_live();
+        let t = a.tab();
+        assert!(t.canvas.problems.is_empty() && t.canvas.status.is_empty() && t.canvas.failed.is_none());
+    }
+
+    /// Nor are they left waiting when the connection ends.
+    #[test]
+    fn a_lost_connection_leaves_no_node_waiting() {
+        use crate::canvas::NodeStatus;
+        let mut a = app();
+        let (pic, smp) = (add(&mut a, "LoadImage"), add(&mut a, "Sample"));
+        let t = a.tab_mut();
+        t.canvas.status.insert(pic, NodeStatus::Done);
+        t.canvas.status.insert(smp, NodeStatus::Running);
+        a.forget_jobs();
+        assert_eq!(a.tab().canvas.status.len(), 1);
+        assert_eq!(a.tab().canvas.status.get(&pic), Some(&NodeStatus::Done));
     }
 }
