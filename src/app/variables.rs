@@ -260,8 +260,9 @@ fn environment_row(ui: &mut egui::Ui, lib: &mut Library, env: &mut String, share
     });
     if ui.data(|d| d.get_temp::<bool>(sure)).unwrap_or(false) {
         let n = lib.environments[i].vars.len();
-        ui.horizontal(|ui| {
-            ui.label(
+        // (wrapped: a line wider than the sidebar would widen all that is under it)
+        ui.add(
+            egui::Label::new(
                 RichText::new(format!(
                     "Remove {} and its {}? Workflows using them lose their values.",
                     lib.environments[i].name,
@@ -269,8 +270,9 @@ fn environment_row(ui: &mut egui::Ui, lib: &mut Library, env: &mut String, share
                 ))
                 .color(theme::err_text())
                 .size(12.0),
-            );
-        });
+            )
+            .wrap(),
+        );
         ui.horizontal(|ui| {
             if ui.add(theme::danger("Remove")).clicked() {
                 lib.environments.remove(i);
