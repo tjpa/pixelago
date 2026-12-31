@@ -880,6 +880,36 @@ mod tests {
     }
 
     #[test]
+    fn the_clock_alone_is_no_change() {
+        use crate::editor::vars::Now;
+        let c = cat();
+        let mut g = EGraph::default();
+        let p = g.add("Prompt", Pos2::ZERO, &c);
+        let at = |time: &str| Outer {
+            now: Now {
+                date: "2026-12-31".into(),
+                time: time.into(),
+            },
+            ..Default::default()
+        };
+        let set = |g: &mut EGraph, t: &str| {
+            let n = g.node_mut(p).unwrap();
+            n.lits.insert("text".into(), Input::Text(t.into()));
+        };
+        let sent = |g: &EGraph, outer: &Outer| serde_json::to_value(g.to_run(&c, outer).0).unwrap();
+        set(&mut g, "{{$date}} {{$time}} fox");
+        assert_ne!(
+            sent(&g, &at("10-00-00")),
+            sent(&g, &at("10-00-01")),
+            "a run has the time"
+        );
+        let before = sent(&g, &at("10-00-00").without_time());
+        assert_eq!(before, sent(&g, &at("10-00-01").without_time()));
+        set(&mut g, "{{$date}} {{$time}} hen");
+        assert_ne!(before, sent(&g, &at("10-00-00").without_time()), "an edit still counts");
+    }
+
+    #[test]
     fn editor_part_round_trips() {
         let c = cat();
         let mut g = graph(&c);

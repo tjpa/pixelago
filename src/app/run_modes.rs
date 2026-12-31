@@ -79,9 +79,10 @@ pub fn graph_hash(g: &pixelago_protocol::Graph) -> u64 {
 }
 
 impl App {
-    /// The graph as the engine would be sent it now, by its hash.
+    /// The graph as the engine would be sent it now, by its hash; but for the date and time, which would change it with
+    /// every second and have Live run without end.
     pub(super) fn engine_hash(&self) -> u64 {
-        self.engine_hash_of(&self.tab().graph, &self.outer_now())
+        self.engine_hash_of(&self.tab().graph, &self.outer_now().without_time())
     }
 
     /// Whether the shown tab has a run sent that the engine has not yet numbered.

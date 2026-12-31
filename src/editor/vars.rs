@@ -186,6 +186,14 @@ impl Outer {
             now,
         }
     }
+
+    /// The same with no date or time: for telling whether a workflow changed, which the clock alone does not do.
+    pub fn without_time(self) -> Outer {
+        Outer {
+            now: Now::default(),
+            ..self
+        }
+    }
 }
 
 /// The built-ins a graph gives (`EGraph::builtins`).
