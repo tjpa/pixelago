@@ -8,7 +8,7 @@
 //! from. So a graph just opened is not shown as changed, and undo has no step that only takes the defaults away.
 
 use super::App;
-use crate::editor::{choice_index, choice_name, default_lit, is_wire, values};
+use crate::editor::{EGraph, choice_index, choice_name, default_lit, is_wire, values};
 
 impl App {
     pub(super) fn resolve_nodes(&mut self) {
@@ -23,11 +23,23 @@ impl App {
         }
         self.resolving = Some(key);
         let before = self.tab().graph.clone();
-        let g = self.tab().graph.to_graph(&self.cat);
+        let mut graph = before.clone();
+        self.resolve_in(&mut graph);
+        self.tab_mut().graph = graph;
+        if self.tab().graph != before {
+            self.worked_out(&before);
+            // (the check reads the values just filled in)
+            self.live_again();
+        }
+    }
+
+    /// The same for any graph: one shown before it is in a tab, such as a template being placed.
+    pub(super) fn resolve_in(&self, graph: &mut EGraph) {
+        let g = graph.to_graph(&self.cat);
         let families = &self.shared.families;
         let (fam, _) =
             pixelago_protocol::graph_core::families(&self.engine_catalog, &g, &|_, file| families.get(file).cloned());
-        for n in &mut self.tabs[self.cur].graph.nodes {
+        for n in &mut graph.nodes {
             let base = values::base_kind(&n.kind);
             // (a node with fields as sockets keeps them on its resolved type)
             let r = fam
@@ -69,11 +81,6 @@ impl App {
                     n.lits.insert(i.name.clone(), d);
                 }
             }
-        }
-        if self.tab().graph != before {
-            self.worked_out(&before);
-            // (the check reads the values just filled in)
-            self.live_again();
         }
     }
 }

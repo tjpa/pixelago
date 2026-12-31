@@ -1230,6 +1230,33 @@ mod tests {
         );
     }
 
+    /// A template's outline at the pointer is as large as its nodes are once placed: with the inputs their family gives
+    /// them, and without the text a node of the workflow shown has under the same number.
+    #[test]
+    fn a_templates_outline_is_the_size_of_its_nodes() {
+        let mut a = app();
+        a.take_catalog(family_catalog());
+        a.shared
+            .families
+            .insert("diffusion_models/m.safetensors".into(), Ok("F".into()));
+        let v = serde_json::json!({
+            "nodes": [{"id": 1, "type": "Load", "inputs": {"file": "diffusion_models/m.safetensors"}}],
+            "template": {"name": "T"},
+        });
+        let t = crate::templates::Template::from_value(v.clone(), None, false).unwrap();
+        a.open_value(Some("stored".into()), &v);
+        a.tab_mut().canvas.texts.insert(1, "said by its run".into());
+        a.open_template_here(&t);
+        let pl = a.tab_mut().canvas.placing.take().unwrap();
+        let outline = pl.boxes[0].size();
+        a.place_template(egui::pos2(500.0, 500.0), pl);
+        a.resolve_nodes();
+        let tab = a.tab();
+        let placed = tab.graph.nodes.last().unwrap();
+        assert_eq!(placed.resolved.0.as_deref(), Some("Load·F"));
+        assert_eq!(outline, tab.canvas.size(placed, &a.cat));
+    }
+
     fn kinds(a: &App) -> Vec<String> {
         a.tab().graph.nodes.iter().map(|n| n.kind.clone()).collect()
     }

@@ -247,12 +247,12 @@ impl App {
 
     /// Adds a copy of `t` to the workflow shown: its outline follows the pointer on the canvas until a click drops it
     /// there (`placed`), selected; Esc lets it go. Into an empty, untouched workflow it simply opens.
-    fn open_template_here(&mut self, t: &Template) {
+    pub(super) fn open_template_here(&mut self, t: &Template) {
         if self.tab().graph.nodes.is_empty() {
             self.open_template(t);
             return;
         }
-        let part = match crate::editor::EGraph::from_file(&t.graph, &self.cat) {
+        let mut part = match crate::editor::EGraph::from_file(&t.graph, &self.cat) {
             Ok(p) if !p.nodes.is_empty() => p,
             Ok(_) => return,
             Err(e) => {
@@ -261,7 +261,10 @@ impl App {
             }
         };
         let min = part.nodes.iter().fold(pos2(f32::MAX, f32::MAX), |m, n| m.min(n.pos));
-        let canvas = &self.tab().canvas;
+        // (as large as they will be: with the inputs their models' families give them, and measured on a canvas of their
+        // own, since the pictures and texts of the one shown are kept by its nodes' numbers, which these share)
+        self.resolve_in(&mut part);
+        let canvas = crate::canvas::Canvas::default();
         let mut boxes: Vec<Rect> = part
             .nodes
             .iter()
