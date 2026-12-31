@@ -353,6 +353,7 @@ impl App {
             && let Some(c) = &mut self.conn
         {
             c.send(&ClientMsg::WatchLog);
+            self.console.sent_again = true;
         }
         // how the engine spends memory (this app's settings)
         self.send_memory_settings();

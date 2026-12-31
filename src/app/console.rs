@@ -39,6 +39,8 @@ pub struct Console {
     pub(super) active: bool,
     /// errors said while it was closed (the button shows them)
     pub unseen: usize,
+    /// the engine's next lines are its last ones again (the log was asked for anew), some of which may be here
+    pub sent_again: bool,
     /// how far the engine's log has been read, and when to look again
     #[cfg(not(target_arch = "wasm32"))]
     read: u64,
@@ -111,6 +113,7 @@ impl Default for Console {
             selected: None,
             active: false,
             unseen: 0,
+            sent_again: false,
             #[cfg(not(target_arch = "wasm32"))]
             read: 0,
             #[cfg(not(target_arch = "wasm32"))]
@@ -190,12 +193,14 @@ impl Console {
     /// Lines the engine sent over the connection (protocol 10). After a reconnect the engine sends its last lines
     /// again: those up to the last one already shown are skipped.
     pub fn engine_sent(&mut self, lines: &[String]) {
+        // (only then: a line the same as the last one is another line)
+        let again = std::mem::take(&mut self.sent_again);
         let lines: Vec<&str> = lines.iter().map(|l| bare(l)).collect();
         let last = self
             .lines
             .iter()
             .rev()
-            .find(|l| l.from == From::Engine)
+            .find(|l| again && l.from == From::Engine)
             .map(|l| l.text.clone());
         let from = match last {
             Some(last) => lines.iter().rposition(|l| *l == last).map_or(0, |i| i + 1),
@@ -578,6 +583,7 @@ mod tests {
         c.engine_sent(&[l("job 1: started"), l("job 1: done in 2.00 s")]);
         c.push(From::App, "Done in 2.10 s.", false);
         // a reconnect: the engine sends its last lines again, then the new ones
+        c.sent_again = true;
         c.engine_sent(&[l("job 1: started"), l("job 1: done in 2.00 s"), l("job 2: started")]);
         c.engine_sent(&[l("pixelago-server: error: job 2: failed: out of memory")]);
         let texts: Vec<(bool, String)> = c
@@ -597,8 +603,12 @@ mod tests {
         );
         assert!(c.lines.back().unwrap().error, "a failure is marked an error");
         // (sent again as it was: known, though shown without the program's name)
+        c.sent_again = true;
         c.engine_sent(&[l("pixelago-server: error: job 2: failed: out of memory")]);
         assert_eq!(c.lines.len(), 5);
+        // (said twice, with no reconnect between: two lines)
+        c.engine_sent(&[l("pixelago-server: error: job 2: failed: out of memory")]);
+        assert_eq!(c.lines.len(), 6);
         // (by the engine's mark, not by its words: a line that only says "failed" or "error" is no error)
         c.engine_sent(&[l("pixelago-server: job 3: 0 errors, nothing failed")]);
         assert!(!c.lines.back().unwrap().error);
