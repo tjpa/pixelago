@@ -120,7 +120,7 @@ mod tests {
         // and replacing the token, protocol 22, offered where the engine says it may be; and images shown and not
         // saved, protocol 23, sent only by a node such an engine lists; and an image's own size, protocol 24, shown where it comes; and
         // videos, protocol 25, saved only by a node such an engine lists; pausing the queue, protocol 26, and sounds and
-        // texts saved, protocol 27, by nodes such an engine lists)
+        // texts saved, protocol 27, by nodes such an engine lists; and large files for nodes, protocol 28, said to need it)
         let asked = [
             Feature::Chat,
             Feature::VariablesLibrary,
@@ -136,6 +136,7 @@ mod tests {
             Feature::Videos,
             Feature::PauseQueue,
             Feature::OutputFiles,
+            Feature::PutBeside,
         ];
         for f in Feature::ALL.into_iter().filter(|f| !asked.contains(f)) {
             assert!(supports(OLDEST, f), "{f:?}");

@@ -173,6 +173,13 @@ impl App {
         let uploading: HashSet<u32> = self
             .uploads
             .values()
+            .chain(
+                self.transfers
+                    .list
+                    .iter()
+                    .filter(|t| t.is_under_way())
+                    .flat_map(|t| &t.nodes),
+            )
             .filter(|(t, _)| *t == here)
             .map(|(_, n)| *n)
             .collect();

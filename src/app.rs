@@ -141,9 +141,6 @@ pub struct App {
     /// uploads waiting for the engine's name: by the number of the message that sent each, the tab and the node to
     /// set
     uploads: HashMap<u64, (u64, u32)>,
-    /// the same for those that go in pieces, by where in the input folder each goes
-    putting: HashMap<String, (u64, u32)>,
-    upload_count: u32,
     /// Paint mask: the picture it waits for (tab, Load image node, file), and the editor once open
     mask_wanted: Option<(u64, u32, String)>,
     mask_editor: Option<mask::MaskEditor>,
@@ -356,8 +353,6 @@ impl App {
             gallery: Default::default(),
             asked: BTreeSet::new(),
             uploads: HashMap::new(),
-            putting: HashMap::new(),
-            upload_count: 0,
             mask_wanted: None,
             mask_editor: None,
             viewer: None,
@@ -784,19 +779,34 @@ impl App {
         bytes: Vec<u8>,
         shown: Option<([usize; 2], &[u8])>,
     ) {
-        if bytes.len() as u64 > files::MAX_UPLOAD && shown.is_none() && self.transfers_supported() {
-            self.put_for((tab, node), name, bytes);
+        let large = bytes.len() as u64 > files::MAX_UPLOAD;
+        // (under its own name; one that no file there can have, or from who may not change files, is named by its content)
+        let own = self.files.write == Some(true)
+            && pixelago_protocol::file_kind(name).is_some()
+            && pixelago_protocol::plain_name(name)
+            && !name.starts_with('.')
+            && !name.contains('/')
+            && name.chars().count() <= 100;
+        let beside = pixelago_protocol::supports(self.protocol, pixelago_protocol::Feature::PutBeside);
+        if large && self.connected {
+            if own && beside {
+                self.put_for((tab, node), name, bytes);
+                if let Some((size, rgba)) = shown.filter(|_| tab == self.here()) {
+                    self.picture(ctx, node, size, rgba, Some([size[0] as u32, size[1] as u32]));
+                }
+            } else if own {
+                self.set_status(
+                    &format!("This engine takes no file over 64 MB for a node: update it to use {name}."),
+                    true,
+                );
+            } else {
+                self.set_status(&format!("{name} was not uploaded: files over 64 MB need the right to change files, and a name of at most 100 characters."), true);
+            }
             return;
         }
-        if bytes.len() as u64 > files::MAX_UPLOAD {
-            self.set_status(&format!("{name} is larger than an upload may be (64 MB)."), true);
-            return;
-        }
-        self.upload_count += 1;
-        let key = format!("{name}#{}", self.upload_count);
         match &mut self.conn {
             Some(c) if self.connected => {
-                let sent = c.upload(&key, bytes, None);
+                let sent = c.upload(name, bytes, own.then(String::new));
                 self.uploads.insert(sent, (tab, node));
                 self.set_status(&format!("Uploading {name}…"), false);
                 if let Some((size, rgba)) = shown.filter(|_| tab == self.here()) {

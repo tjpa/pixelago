@@ -82,14 +82,12 @@ impl App {
 
     fn transfer_event(&mut self, e: Event) {
         match e {
-            Event::Put { root, path } => {
-                if root == INPUT
-                    && let Some(at) = self.putting.remove(&path)
-                {
-                    self.give_file(at, &path);
-                    let lists = [pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS].map(String::from);
-                    self.shared.want_files.extend(lists);
-                    self.ask_files(true);
+            Event::Put { root, path, nodes } => {
+                for at in &nodes {
+                    self.give_file(*at, &path);
+                }
+                if !nodes.is_empty() {
+                    self.want_inputs();
                 }
                 self.set_status(&format!("Uploaded {}.", base_of(&path)), false);
                 let b = self.browser_mut(&root);
@@ -109,8 +107,8 @@ impl App {
         }
     }
 
-    pub(super) fn on_put_at(&mut self, now: f64, root: String, path: String, offset: u64, done: bool) {
-        if let Some(e) = self.transfers.on_put_at(now, &root, &path, offset, done) {
+    pub(super) fn on_put_at(&mut self, now: f64, re: Option<u64>, root: String, path: String, offset: u64, done: bool) {
+        if let Some(e) = self.transfers.on_put_at(now, re, &root, &path, offset, done) {
             self.transfer_event(e);
         }
     }
@@ -132,33 +130,10 @@ impl App {
         }
     }
 
-    /// Sends a sound or a video too large for one message in pieces, for the node (of the tab) that loads it. Its name
-    /// there is made from its content, so the same file is sent once.
+    /// Sends a file too large for one message in pieces, for the node (of the tab) that loads it.
     pub(super) fn put_for(&mut self, at: (u64, u32), name: &str, bytes: Vec<u8>) {
-        const END: usize = 1 << 20;
-        let ends = [
-            &bytes[..END.min(bytes.len())],
-            &bytes[bytes.len().saturating_sub(END)..],
-        ]
-        .concat();
-        let ext = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
-        let sha = crate::transfers::hex_sha256(&ends);
-        let path = format!("uploads/{}-{:x}.{ext}", &sha[..16], bytes.len());
-        let lists = [pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS];
-        let there = |l: &&str| self.shared.files.get(*l).is_some_and(|f| f.contains(&path));
-        if lists.iter().any(there) {
-            self.give_file(at, &path);
-            self.set_status(&format!("{name} is in the input folder already."), false);
-            return;
-        }
-        self.putting.insert(path.clone(), at);
-        let size = bytes.len() as u64;
-        self.transfers
-            .put(INPUT, &path, size, Source::Bytes(std::sync::Arc::new(bytes)));
-        self.set_status(
-            &format!("Uploading {name}: Inputs in the Files tab shows how far it is."),
-            false,
-        );
+        self.transfers.put_for(at, name, bytes);
+        self.set_status(&format!("Uploading {name}: Inputs shows how far it is."), false);
     }
 
     /// Whether a file named `name` may be put in `root`, said if not.

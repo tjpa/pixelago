@@ -277,6 +277,11 @@ impl App {
                     Ok(png) => {
                         let stem = m.file.rsplit('/').next().unwrap_or(&m.file);
                         let stem = stem.rsplit_once('.').map_or(stem, |s| s.0);
+                        // (a mask that is painted on is called as it was)
+                        let stem = match stem.rsplit_once("-mask") {
+                            Some((s, rest)) if rest.is_empty() || rest.starts_with(" copy") => s,
+                            _ => stem,
+                        };
                         let name = format!("{stem}-mask.png");
                         let mut rgba = m.rgba;
                         for (p, v) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(&m.mask) {

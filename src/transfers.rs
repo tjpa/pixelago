@@ -10,6 +10,9 @@
 //! hidden `.name.part` beside where it goes, renamed into place when whole; in the browser kept, then given to it to
 //! save.
 //!
+//! A put for a node (`put_for`) goes under the file's own name, or another beside it where a different file has that one:
+//! the engine says which (protocol 28), and that it has nothing to send if the file is there already.
+//!
 //! A file got to be played (`play`) goes the same way, and is handed to the app instead of saved.
 //!
 //! A transfer cut off by a lost connection waits and carries on when the app is connected again; one stopped carries
@@ -18,7 +21,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use pixelago_protocol::{ClientMsg, PIECE};
+use pixelago_protocol::{ClientMsg, ENDS, PIECE};
 
 use crate::conn::Conn;
 
@@ -81,6 +84,12 @@ pub struct Transfer {
     pub state: State,
     /// got to be played, not kept
     pub play: bool,
+    /// (a put for nodes) the SHA-256 of its beginning and its end, by which the engine knows it
+    ends: Option<[String; 2]>,
+    /// (such a put) the engine has said what it is called there: until then `path` is the name wished for
+    named: bool,
+    /// the nodes that load it once it is there, each by its tab and its number
+    pub nodes: Vec<(u64, u32)>,
     /// the message whose answer is awaited, and when it was sent
     asked: Option<u64>,
     asked_at: f64,
@@ -95,10 +104,11 @@ pub struct Transfer {
 
 /// What a transfer came to, for the app to say and act on.
 pub enum Event {
-    /// put whole, checked, in place (root, path)
+    /// put whole, checked, in place (root, path), and the nodes that are to load it
     Put {
         root: String,
         path: String,
+        nodes: Vec<(u64, u32)>,
     },
     /// got whole: where it went (natively a path; in the browser the name given to it to save)
     Got {
@@ -144,6 +154,11 @@ pub fn hex_sha256(b: &[u8]) -> String {
 impl Transfer {
     pub fn is_put(&self) -> bool {
         matches!(self.way, Way::Put(_))
+    }
+
+    /// It has not failed: it will be whole, if it is let be.
+    pub fn is_under_way(&self) -> bool {
+        !matches!(self.state, State::Failed(_))
     }
 
     /// Bytes a second over the last few seconds (None until there is a rate to tell).
@@ -283,6 +298,27 @@ impl Transfers {
         self.add(root, path, size, Way::Put(src));
     }
 
+    /// Puts a file on the engine for a node, as `path` in the input folder or beside that.
+    pub fn put_for(&mut self, node: (u64, u32), path: &str, bytes: Vec<u8>) {
+        // (the node takes the file chosen last)
+        for t in &mut self.list {
+            t.nodes.retain(|n| *n != node);
+        }
+        let n = bytes.len().min(ENDS as usize);
+        let ends = Some([hex_sha256(&bytes[..n]), hex_sha256(&bytes[bytes.len() - n..])]);
+        let size = bytes.len() as u64;
+        if let Some(t) = self.list.iter_mut().find(|t| t.ends == ends && t.size == size) {
+            t.nodes.push(node);
+            let id = t.id;
+            return self.resume(id);
+        }
+        self.push("input", path, size, Way::Put(Source::Bytes(Arc::new(bytes))));
+        let t = self.list.last_mut().expect("just added");
+        t.ends = ends;
+        t.named = false;
+        t.nodes.push(node);
+    }
+
     /// Gets `root`/`path` from the engine (its size is learnt with the first piece).
     pub fn get(&mut self, root: &str, path: &str, sink: Sink) {
         self.add(root, path, 0, Way::Get(sink));
@@ -319,12 +355,20 @@ impl Transfers {
 
     fn add(&mut self, root: &str, path: &str, size: u64, way: Way) {
         // (the same file again: the new one replaces a stopped or failed one; one under way stays)
-        if let Some(i) = self.list.iter().position(|t| t.root == root && t.path == path) {
+        if let Some(i) = self
+            .list
+            .iter()
+            .position(|t| t.root == root && t.path == path && t.named)
+        {
             if self.list[i].state == State::Running {
                 return;
             }
             self.list.remove(i).close();
         }
+        self.push(root, path, size, way);
+    }
+
+    fn push(&mut self, root: &str, path: &str, size: u64, way: Way) {
         self.next += 1;
         self.list.push(Transfer {
             id: self.next,
@@ -335,6 +379,9 @@ impl Transfers {
             way,
             state: State::Running,
             play: false,
+            ends: None,
+            named: true,
+            nodes: Vec::new(),
             asked: None,
             asked_at: 0.0,
             synced: false,
@@ -368,7 +415,8 @@ impl Transfers {
         t.close();
         match &t.way {
             Way::Put(_) => {
-                if let Some(c) = conn {
+                // (nothing of one without a name yet has come)
+                if let Some(c) = conn.filter(|_| t.named) {
                     c.send(&ClientMsg::CancelPut {
                         root: t.root.clone(),
                         path: t.path.clone(),
@@ -425,6 +473,7 @@ impl Transfers {
                         root: t.root.clone(),
                         path: t.path.clone(),
                         size: t.size,
+                        ends: t.ends.clone().filter(|_| !t.named),
                     }));
                 }
                 Way::Put(_) => {
@@ -453,13 +502,22 @@ impl Transfers {
         said
     }
 
-    /// The engine's `PutAt`: where a put stands; answers what it came to, if it ended.
-    pub fn on_put_at(&mut self, now: f64, root: &str, path: &str, offset: u64, done: bool) -> Option<Event> {
-        let i = self
-            .list
-            .iter()
-            .position(|t| t.is_put() && t.root == root && t.path == path && t.state != State::Waiting)?;
+    /// The engine's `PutAt`, which answers the message `re`: where a put stands; answers what it came to, if it ended.
+    pub fn on_put_at(
+        &mut self,
+        now: f64,
+        re: Option<u64>,
+        root: &str,
+        path: &str,
+        offset: u64,
+        done: bool,
+    ) -> Option<Event> {
+        let puts = |t: &Transfer| t.is_put() && t.root == root && t.state != State::Waiting;
+        let asked = self.list.iter().position(|t| puts(t) && re.is_some() && t.asked == re);
+        let i = asked.or_else(|| self.list.iter().position(|t| puts(t) && t.named && t.path == path))?;
         let t = &mut self.list[i];
+        t.path = path.to_string();
+        t.named = true;
         t.asked = None;
         t.synced = true;
         t.moved(now, offset);
@@ -471,6 +529,7 @@ impl Transfers {
         Some(Event::Put {
             root: t.root,
             path: t.path,
+            nodes: t.nodes,
         })
     }
 
@@ -651,6 +710,30 @@ mod tests {
         }
         assert!(!part_of(&to).exists() && ts.list.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_for_a_node_takes_the_name_the_engine_gives_it() {
+        let mut ts = Transfers::default();
+        let song = |b: u8| vec![b; 3 << 20];
+        ts.put_for((1, 5), "a.wav", song(1));
+        ts.put_for((1, 6), "a.wav", song(2)); // another file of that name
+        ts.put_for((1, 7), "a.wav", song(1)); // the first again
+        assert_eq!((ts.list.len(), ts.list[0].nodes.len()), (2, 2));
+        (ts.list[0].asked, ts.list[1].asked) = (Some(1), Some(2));
+        assert!(
+            ts.on_put_at(0.0, Some(2), "input", "a copy.wav", 0, false).is_none()
+                && ts.on_put_at(0.0, Some(1), "input", "a.wav", 0, false).is_none()
+        );
+        assert_eq!((&*ts.list[0].path, &*ts.list[1].path), ("a.wav", "a copy.wav"));
+        // (one that is there already is done at once; the node takes what was chosen last)
+        ts.put_for((1, 5), "b.wav", song(3));
+        ts.list[2].asked = Some(3);
+        match ts.on_put_at(0.0, Some(3), "input", "b.wav", 3 << 20, true) {
+            Some(Event::Put { path, nodes, .. }) => assert_eq!((&*path, nodes), ("b.wav", vec![(1, 5)])),
+            _ => panic!("done"),
+        }
+        assert_eq!(ts.list[0].nodes, [(1, 7)]);
     }
 
     #[test]

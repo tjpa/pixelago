@@ -320,7 +320,7 @@ impl App {
                 offset,
                 done,
                 ..
-            } => self.on_put_at(now, root, path, offset, done),
+            } => self.on_put_at(now, re, root, path, offset, done),
             ServerMsg::Moved { root, moves, rewritten } => self.on_moved(root, moves, rewritten, re),
             ServerMsg::ModelUses { uses } => self.on_model_uses(uses),
             ServerMsg::Made { root, path } => self.on_made(root, path, re),
@@ -688,10 +688,15 @@ impl App {
         if let Some(at) = re.and_then(|r| self.uploads.remove(&r)) {
             self.give_file(at, &file);
         }
+        self.want_inputs();
+        self.set_status(&format!("Uploaded {file}."), false);
+    }
+
+    /// Asks for the lists of the pictures, sounds and videos in the input folder again.
+    pub(super) fn want_inputs(&mut self) {
         let lists = ["input", pixelago_protocol::SOUNDS, pixelago_protocol::VIDEOS].map(String::from);
         self.shared.want_files.extend(lists);
         self.ask_files(true);
-        self.set_status(&format!("Uploaded as {file}."), false);
     }
 
     /// The file `file` of the input folder set on the node (of the tab) that loads such files.
