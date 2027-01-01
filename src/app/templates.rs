@@ -8,6 +8,7 @@
 //! the pointer until a click drops it there, selected (Esc lets it go). Save as template… (in the File menu) keeps the workflow shown as one of the person's own, with the
 //! picture in the Image tab; their own can be deleted from a card's menu.
 
+use super::ask::{self, Answer, Answers};
 use std::collections::HashMap;
 
 use egui::{Color32, CornerRadius, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -840,25 +841,22 @@ impl App {
     /// The Save as template window, and the question before deleting one.
     pub(super) fn template_windows(&mut self, ctx: &egui::Context) {
         if let Some(name) = self.tpl.delete.clone() {
-            let (mut yes, mut no) = (false, false);
-            egui::Window::new("Delete the template?")
+            let answer = egui::Window::new("Delete the template?")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
                 .show(ctx, |ui| {
+                    ui.set_width(ask::WIDTH);
                     ui.label(
                         RichText::new(format!(
                             "“{name}” and its image go for good. Workflows opened from it are not changed."
                         ))
                         .color(theme::text_body()),
                     );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        yes = ui.add(theme::primary("Delete")).clicked();
-                        no = ui.add(theme::ghost("Cancel")).clicked();
-                    });
-                });
-            if yes {
+                    Answers::new("Delete").deletes().show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            if answer == Some(Answer::Main) {
                 match templates::delete_own(&name) {
                     Ok(()) => {
                         for t in self.tpl.own.iter().filter(|t| t.name == name) {
@@ -870,23 +868,20 @@ impl App {
                     Err(e) => self.set_status(&format!("Cannot delete the template: {e}"), true),
                 }
             }
-            if yes || no {
+            if answer.is_some() {
                 self.tpl.delete = None;
             }
         }
         let Some(d) = &mut self.tpl.save else { return };
-        let mut open = true;
-        let (mut save, mut cancel) = (false, false);
         let taken = self.tpl.own.iter().any(|t| t.name == d.name.trim());
         let error = self.tpl.error.clone();
-        let shown = egui::Window::new("Save as template")
-            .open(&mut open)
+        let answer = egui::Window::new("Save as template")
             .collapsible(false)
             .resizable(false)
             .default_width(380.0)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
             .show(ctx, |ui| {
-                ui.set_max_width(380.0);
+                ui.set_width(ask::WIDTH);
                 let small = |ui: &mut egui::Ui, t: &str, c| {
                     ui.add(egui::Label::new(RichText::new(t).color(c).size(12.0)).wrap())
                 };
@@ -904,20 +899,19 @@ impl App {
                         let r = ui.add(
                             egui::TextEdit::singleline(&mut d.name)
                                 .margin(crate::theme::FIELD_MARGIN)
-                                .desired_width(280.0)
+                                .desired_width(325.0)
                                 .hint_text("Portrait with a LoRA"),
                         );
                         if d.focus {
                             r.request_focus();
                             d.focus = false;
                         }
-                        save = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         ui.end_row();
                         ui.label("Models");
                         ui.add(
                             egui::TextEdit::singleline(&mut d.family)
                                 .margin(crate::theme::FIELD_MARGIN)
-                                .desired_width(280.0)
+                                .desired_width(325.0)
                                 .hint_text("MOSS-Image"),
                         );
                         ui.end_row();
@@ -926,7 +920,7 @@ impl App {
                             egui::TextEdit::multiline(&mut d.about)
                                 .margin(crate::theme::FIELD_MARGIN)
                                 .desired_rows(2)
-                                .desired_width(280.0)
+                                .desired_width(325.0)
                                 .hint_text("What it makes, what to change first (optional)"),
                         );
                         ui.end_row();
@@ -947,17 +941,12 @@ impl App {
                 if !error.is_empty() {
                     small(ui, &format!("It was not saved: {error}."), theme::err_text());
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let label = if taken { "Replace" } else { "Save" };
-                    save |= ui
-                        .add_enabled(!d.name.trim().is_empty(), theme::primary(label))
-                        .clicked();
-                    cancel = ui.add(theme::ghost("Cancel")).clicked();
-                });
-            });
-        crate::theme::close_hover(ctx, &shown);
-        if save && !d.name.trim().is_empty() {
+                Answers::new(if taken { "Replace" } else { "Save" })
+                    .enabled(!d.name.trim().is_empty())
+                    .show(ui)
+            })
+            .and_then(|w| w.inner.flatten());
+        if answer == Some(Answer::Main) {
             let t = &self.tabs[self.cur];
             let graph = serde_json::to_value(t.canvas.stacked(&t.graph).to_file(&self.cat)).unwrap_or_default();
             let t = Template {
@@ -984,7 +973,7 @@ impl App {
             }
             return;
         }
-        if !open || cancel {
+        if answer == Some(Answer::Cancel) {
             self.tpl.save = None;
         }
     }

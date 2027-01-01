@@ -3,6 +3,7 @@
 //! and Stop, Resume and Cancel; and the models a graph needs are fetched the same way (`models`). The engine keeps the
 //! queue, so a fetch carries on with the app closed, and every frontend of the engine sees the same list.
 
+use super::ask::{Answer, Answers};
 use egui::{RichText, vec2};
 use pixelago_protocol::{ClientMsg, Feature, FetchItem, FetchState};
 
@@ -223,11 +224,7 @@ impl App {
         let fetching: Vec<String> = self.files.fetches.iter().map(|f| f.path.clone()).collect();
         let can = self.engine_fetches();
         let form = self.files.fetch_form.as_mut().expect("form");
-        let mut open = true;
-        let mut go = false;
-        let mut cancel = false;
-        let shown = egui::Window::new("Fetch a model from an address")
-            .open(&mut open)
+        let answer = egui::Window::new("Fetch a model from an address")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
@@ -249,7 +246,6 @@ impl App {
                         form.name = name_in(&fetchable(&form.url));
                     }
                 }
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -309,26 +305,17 @@ impl App {
                             .color(theme::faint()),
                     ),
                 };
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let ready = problem.is_none() && address_problem(&url).is_none() && form.sent.is_none();
-                    if ui.add_enabled(ready, theme::primary("Fetch")).clicked() || (enter && ready) {
-                        go = true;
-                    }
-                    if ui.add(theme::ghost("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if form.sent.is_some() {
-                        ui.spinner();
-                    }
-                });
-            });
-        crate::theme::close_hover(ctx, &shown);
-        if !open || cancel {
+                Answers::new("Fetch")
+                    .enabled(problem.is_none() && address_problem(&url).is_none() && form.sent.is_none())
+                    .busy(form.sent.map(|_| "Asking the engine…"))
+                    .show(ui)
+            })
+            .and_then(|w| w.inner.flatten());
+        if answer == Some(Answer::Cancel) {
             self.files.fetch_form = None;
             return;
         }
-        if go {
+        if answer == Some(Answer::Main) {
             let (url, path) = (fetchable(&form.url), join(&form.folder, form.name.trim()));
             form.error = None;
             let id = self.fetch_model(&path, &url, None, None);

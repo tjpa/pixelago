@@ -1,6 +1,7 @@
 //! The "Report a problem" window (native): opened from the failure card or the Help menu, it asks what happened, shows
 //! all else the report holds, and sends it only on Send Report (`report`). After sending it shows the report's id.
 
+use super::ask::{Answer, Answers};
 use egui::{RichText, vec2};
 use serde_json::Value;
 
@@ -98,16 +99,13 @@ impl App {
         if d.sending.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
-        let mut open = true;
-        let (mut send, mut close) = (false, false);
         // sizes from the screen, never from the room left in the window: a part sized by that room and the window
         // sized by its parts made each other taller with every frame drawn
         let screen = ctx.content_rect().size();
         let width = (screen.x - 48.0).clamp(280.0, 620.0);
         let preview = (screen.y - 400.0).clamp(60.0, 240.0);
-        let shown = egui::Window::new("Report a problem")
+        let answer = egui::Window::new("Report a problem")
             .id(egui::Id::new(WINDOW))
-            .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -20.0))
@@ -119,14 +117,11 @@ impl App {
                     head(ui, "Report sent. Thank you.");
                     ui.add_space(4.0);
                     small(ui, &format!("Your reference is {id}. Mention it if you contact us about this problem."), theme::text_body());
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Copy Reference").clicked() {
-                            ui.ctx().copy_text(id.clone());
-                        }
-                        close = ui.add(theme::primary("Close")).clicked();
-                    });
-                    return;
+                    let answer = Answers::done("Close").other("Copy Reference").show(ui);
+                    if answer == Some(Answer::Other) {
+                        ui.ctx().copy_text(id.clone());
+                    }
+                    return answer.filter(|a| *a == Answer::Main).map(|_| Answer::Cancel);
                 }
                 if let Some(Err(e)) = &d.result {
                     small(ui, &format!("The report wasn't sent: {e}."), theme::err_text());
@@ -159,25 +154,20 @@ impl App {
                 });
                 ui.add_space(8.0);
                 small(ui, "Reports go to pixelago.com and are kept for 90 days.", theme::muted());
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if d.sending.is_some() {
-                        ui.add(egui::Spinner::new());
-                        ui.label(RichText::new("Sending…").color(theme::muted()));
-                    } else {
-                        send = ui.add(theme::primary(if d.result.is_some() { "Try Again" } else { "Send Report" })).clicked();
-                        close = ui.add(theme::ghost("Cancel")).clicked();
-                    }
-                });
-            });
-        crate::theme::close_hover(ctx, &shown);
-        if send {
+                match d.sending.is_some() {
+                    true => Answers::only("Close").busy(Some("Sending…")),
+                    false => Answers::new(if d.result.is_some() { "Try Again" } else { "Send Report" }).holds_text(),
+                }
+                .show(ui)
+            })
+            .and_then(|w| w.inner.flatten());
+        if answer == Some(Answer::Main) {
             let mut r = d.report.clone();
             r["note"] = Value::String(d.note.trim().to_string());
             d.result = None;
             d.sending = Some(Send::start(&r));
         }
-        if !open || close {
+        if answer == Some(Answer::Cancel) {
             self.report = None;
         }
     }

@@ -3,6 +3,7 @@
 //! engine can run on (it can only be named, not fetched), then, if the machine has no CUDA 13 libraries, whether to
 //! fetch them (with the download's progress). Each can be put off; the engine then waits.
 
+use super::ask::{Answer, Answers};
 use std::path::{Path, PathBuf};
 
 use egui::{RichText, vec2};
@@ -80,25 +81,25 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new(&self.shell.folder_error).color(theme::err_text()));
         }
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            if found.is_empty() && ui.add(theme::primary("Use this folder")).clicked() {
-                chosen = Some(new);
-            }
-            if ui.button("Choose another…").clicked() {
-                let picked = rfd::FileDialog::new().set_title("Choose a models folder").pick_folder();
-                chosen = picked.or(chosen.take());
-            }
-            if ui.add(theme::ghost("Not now")).clicked() {
-                close = true;
-            }
-        });
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         ui.label(
             RichText::new("You can change it later in Preferences, Engine.")
                 .color(theme::faint())
                 .size(11.5),
         );
+        let row = match found.is_empty() {
+            true => Answers::new("Use this folder").cancel("Not now"),
+            false => Answers::only("Not now"),
+        };
+        match row.other("Choose another…").show(ui) {
+            Some(Answer::Main) => chosen = Some(new),
+            Some(Answer::Other) => {
+                let picked = rfd::FileDialog::new().set_title("Choose a models folder").pick_folder();
+                chosen = picked.or(chosen.take());
+            }
+            Some(Answer::Cancel) => close = true,
+            None => {}
+        }
         (chosen, close)
     }
 
@@ -156,7 +157,8 @@ impl App {
                     self.shell.setup = Setup::None;
                     self.start_engine(now);
                 }
-                Some(Err(_)) => {}
+                // (hidden meanwhile)
+                Some(Err(_)) => self.shell.setup = Setup::Cuda,
                 None => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
             }
         }
@@ -166,7 +168,7 @@ impl App {
         let mut close = false;
         let mut chosen: Option<PathBuf> = None;
         let mut fetch = false;
-        let mut stop = false;
+        let (mut stop, mut hide) = (false, false);
         let title = match self.shell.setup {
             Setup::Models => "Where should Pixelago keep its models?",
             Setup::Driver => "NVIDIA driver",
@@ -179,7 +181,7 @@ impl App {
             .default_width(460.0)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
             .show(ctx, |ui| {
-                ui.set_max_width(460.0);
+                ui.set_width(460.0);
                 match self.shell.setup {
                     Setup::Models => {
                         let (folder, no) = self.models_folder_ui(ui);
@@ -195,15 +197,9 @@ impl App {
                             "Your distribution's driver manager installs it; nvidia-smi in a terminal shows the driver in use."
                         };
                         ui.label(RichText::new(how).color(theme::faint()).size(11.5));
-                        ui.add_space(10.0);
-                        ui.horizontal(|ui| {
-                            if ui.add(theme::primary("Check again")).clicked() {
-                                again = true;
-                            }
-                            if ui.add(theme::ghost("Not now")).clicked() {
-                                close = true;
-                            }
-                        });
+                        let answer = Answers::new("Check again").cancel("Not now").show(ui);
+                        again = answer == Some(Answer::Main);
+                        close = answer == Some(Answer::Cancel);
                     }
                     Setup::Cuda => {
                         let mb = |b: u64| format!("{:.0} MB", b as f64 / 1e6);
@@ -228,10 +224,13 @@ impl App {
                                 ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(r.width() * f, r.height())), 1.5, theme::accent());
                                 ui.add_space(10.0);
                                 ui.label(RichText::new(format!("{}: {} of {}", p.stage, mb(p.done), mb(p.total))).font(theme::mono(11.0)).color(theme::muted()));
-                                ui.add_space(6.0);
-                                if ui.add(theme::ghost("Stop")).on_hover_text("What has come is kept, and the download carries on from it").clicked() {
-                                    stop = true;
-                                }
+                                let answer = Answers::only("Hide")
+                                    .cancel_tip("The download goes on, and the engine starts when it is there")
+                                    .other("Stop")
+                                    .other_tip("What has come is kept, and the download carries on from it")
+                                    .show(ui);
+                                stop = answer == Some(Answer::Other);
+                                hide = answer == Some(Answer::Cancel);
                             }
                             Some(p) => {
                                 if p.stopped {
@@ -242,26 +241,16 @@ impl App {
                                     ui.add_space(4.0);
                                 }
                                 let again = if p.stopped { "Carry on" } else { "Try again" };
-                                ui.horizontal(|ui| {
-                                    if ui.add(theme::primary(again)).clicked() {
-                                        fetch = true;
-                                    }
-                                    if ui.add(theme::ghost("Not now")).clicked() {
-                                        close = true;
-                                    }
-                                });
+                                let answer = Answers::new(again).cancel("Not now").show(ui);
+                                fetch = answer == Some(Answer::Main);
+                                close = answer == Some(Answer::Cancel);
                             }
                             None => {
-                                ui.horizontal(|ui| {
-                                    if ui.add(theme::primary(&format!("Download {}", mb(crate::cuda_fetch::total())))).clicked() {
-                                        fetch = true;
-                                    }
-                                    if ui.add(theme::ghost("Not now")).clicked() {
-                                        close = true;
-                                    }
-                                });
-                                ui.add_space(4.0);
                                 ui.label(RichText::new("Or install CUDA 13 yourself and restart Pixelago.").color(theme::faint()).size(11.5));
+                                let all = format!("Download {}", mb(crate::cuda_fetch::total()));
+                                let answer = Answers::new(&all).cancel("Not now").show(ui);
+                                fetch = answer == Some(Answer::Main);
+                                close = answer == Some(Answer::Cancel);
                             }
                         }
                     }
@@ -274,6 +263,13 @@ impl App {
         if again {
             self.shell.setup = Setup::None;
             self.start_engine(now);
+        }
+        if hide {
+            self.shell.setup = Setup::None;
+            self.set_status(
+                "NVIDIA's libraries are being downloaded; the engine starts when they are there.",
+                false,
+            );
         }
         if stop && let Some(f) = &self.shell.fetch {
             f.stop();

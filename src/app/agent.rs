@@ -14,6 +14,7 @@
 pub(super) mod eval;
 mod tools;
 
+use super::ask::{Answer, Answers};
 use std::collections::{BTreeMap, VecDeque};
 
 use egui::RichText;
@@ -816,14 +817,10 @@ impl App {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     wrap(ui, &format!("Remove {}?", names.join(", ")), theme::text());
-                    ui.horizontal(|ui| {
-                        if ui.add(theme::danger("Remove")).clicked() {
-                            self.agent_confirm(true, now);
-                        }
-                        if ui.add(theme::ghost("Keep")).clicked() {
-                            self.agent_confirm(false, now);
-                        }
-                    });
+                    let answer = Answers::new("Remove").deletes().cancel("Keep").in_panel(ui);
+                    if let Some(a) = answer {
+                        self.agent_confirm(a == Answer::Main, now);
+                    }
                 });
         }
     }

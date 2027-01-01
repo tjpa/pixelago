@@ -2,6 +2,7 @@
 //! saved as the picture's alpha (painted pixels transparent), uploaded as a new file the node then names; the file it
 //! named before stays as it was.
 
+use super::ask::{self, Answer, Answers};
 use egui::{Color32, PointerButton, Pos2, Rect, RichText, TextureHandle, TextureOptions, Vec2, vec2};
 
 use super::App;
@@ -34,6 +35,8 @@ pub(super) struct MaskEditor {
     erase: bool,
     undo: Vec<Vec<u8>>,
     redo: Vec<Vec<u8>>,
+    /// asked whether what is painted may be lost
+    leaving: bool,
     /// screen points a pixel, and the picture's centre's offset from the view's (none: fit when first drawn)
     zoom: Option<f32>,
     pan: Vec2,
@@ -76,6 +79,7 @@ impl MaskEditor {
             radius: (w.max(h) as f32 / 40.0).clamp(4.0, 200.0).round(),
             erase: false,
             undo: Vec::new(),
+            leaving: false,
             redo: Vec::new(),
             zoom: None,
             pan: Vec2::ZERO,
@@ -250,11 +254,9 @@ impl App {
     pub(super) fn mask_window(&mut self, ctx: &egui::Context) {
         let Some(m) = &mut self.mask_editor else { return };
         let screen = ctx.content_rect();
-        let mut open = true;
         let mut asked = Asked::Nothing;
-        let shown = egui::Window::new(format!("Paint mask: {}", m.file.rsplit('/').next().unwrap_or(&m.file)))
+        egui::Window::new(format!("Paint mask: {}", m.file.rsplit('/').next().unwrap_or(&m.file)))
             .id(egui::Id::new("paint mask"))
-            .open(&mut open)
             .collapsible(false)
             .resizable(true)
             .default_size(screen.size() * 0.8)
@@ -264,9 +266,28 @@ impl App {
                 ui.add_space(4.0);
                 painting(ui, m);
             });
-        crate::theme::close_hover(ctx, &shown);
-        if !open {
-            asked = Asked::Close;
+        if m.leaving {
+            let answer = egui::Window::new("Close without saving the mask?")
+                .id(egui::Id::new("lose the mask"))
+                .order(egui::Order::Foreground)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
+                .show(ctx, |ui| {
+                    ui.set_width(ask::WIDTH);
+                    ui.label(RichText::new("What you painted will be lost.").color(theme::text_body()));
+                    Answers::new("Don't save").deletes().show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            m.leaving = answer.is_none();
+            asked = match answer {
+                Some(Answer::Main) => Asked::Close,
+                _ => Asked::Nothing,
+            };
+        } else if matches!(asked, Asked::Close) && !m.undo.is_empty() {
+            m.leaving = true;
+            ctx.request_repaint();
+            return;
         }
         match asked {
             Asked::Nothing => {}
@@ -358,19 +379,16 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
         {
             m.step_back(true);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let tip = if m.any() {
-                "Save the image with this mask as a new file in the input folder, for this node"
-            } else {
-                "Save the image with no mask as a new file in the input folder, for this node"
-            };
-            if ui.button("Save").on_hover_text(tip).clicked() {
-                asked = Asked::Save;
-            }
-            if ui.button("Cancel").clicked() {
-                asked = Asked::Close;
-            }
-        });
+        let tip = if m.any() {
+            "Save the image with this mask as a new file in the input folder, for this node"
+        } else {
+            "Save the image with no mask as a new file in the input folder, for this node"
+        };
+        match Answers::new("Save").tip(tip).inline(ui) {
+            Some(Answer::Main) => asked = Asked::Save,
+            Some(_) => asked = Asked::Close,
+            None => {}
+        }
     });
     ui.label(
         RichText::new(

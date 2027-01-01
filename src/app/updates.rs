@@ -6,6 +6,7 @@
 //! the package to download.
 //! Nothing is downloaded unless the person asks, and nothing is replaced while a job runs.
 
+use super::ask::{Answer, Answers};
 use std::path::PathBuf;
 
 use egui::{RichText, vec2};
@@ -199,16 +200,13 @@ impl App {
             (None, Some(a)) => format!("Pixelago {}", a.version),
             _ => return,
         };
-        let mut open = true;
-        let (mut close, mut install, mut restart, mut stop) = (false, false, false, false);
-        let shown = egui::Window::new(title)
-            .open(&mut open)
+        let answer = egui::Window::new(title)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
             .default_width(420.0)
             .show(ctx, |ui| {
-                ui.set_max_width(420.0);
+                ui.set_width(420.0);
                 let body = |ui: &mut egui::Ui, t: &str| ui.add(egui::Label::new(RichText::new(t).color(theme::text_body())).wrap());
                 let small = |ui: &mut egui::Ui, t: &str| ui.add(egui::Label::new(RichText::new(t).color(theme::muted()).size(12.0)).wrap());
                 if let Some((_, v)) = &ready {
@@ -218,15 +216,10 @@ impl App {
                         ui.add_space(6.0);
                         small(ui, "A job is running: restart when it has finished.");
                     }
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        restart = ui.add_enabled(!busy, theme::primary("Restart now")).clicked();
                         let later = if installer::DEFERRED { "It is put in place when you quit Pixelago, and starts the next time you open it" } else { "It starts the next time you open Pixelago" };
-                        close = ui.add(theme::ghost("Later")).on_hover_text(later).clicked();
-                    });
-                    return;
+                    return Answers::new("Restart now").enabled(!busy).cancel("Later").cancel_tip(later).show(ui);
                 }
-                let Some(a) = &available else { return };
+                let a = available.as_ref()?;
                 let when = if a.date.is_empty() { String::new() } else { format!(", released {}", a.date) };
                 body(ui, &format!("A newer Pixelago{when}. This is {}.", update::VERSION));
                 if !a.notes.trim().is_empty() {
@@ -239,11 +232,11 @@ impl App {
                 if let Some(p) = &progress {
                     let f = if p.total > 0 { p.done as f32 / p.total as f32 } else { 0.0 };
                     ui.add(egui::ProgressBar::new(f).desired_width(ui.available_width()).text(format!("Downloading {:.0} of {:.0} MB", mb(p.done), mb(p.total))));
-                    ui.add_space(6.0);
-                    if ui.add(theme::ghost("Stop")).on_hover_text("What has come is kept: Install carries on from it").clicked() {
-                        stop = true;
-                    }
-                    return;
+                    return Answers::only("Hide")
+                        .cancel_tip("The download goes on")
+                        .other("Stop")
+                        .other_tip("What has come is kept: Install carries on from it")
+                        .show(ui);
                 }
                 if !error.is_empty() {
                     ui.add(egui::Label::new(RichText::new(format!("The update was not installed: {error}.")).color(theme::err_text()).size(12.0)).wrap());
@@ -259,14 +252,11 @@ impl App {
                         if busy {
                             small(ui, "A job is running: install when it has finished.");
                         }
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            install = ui.add_enabled(!busy, theme::primary("Install")).clicked();
-                            if ui.add(theme::ghost("Download")).on_hover_text(&a.package.url).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(&a.package.url));
-                            }
-                            close = ui.add(theme::ghost("Later")).clicked();
-                        });
+                        let answer = Answers::new("Install").enabled(!busy).cancel("Later").other("Download").other_tip(&a.package.url).show(ui);
+                        if answer == Some(Answer::Other) {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(&a.package.url));
+                        }
+                        answer
                     }
                     None => {
                         let what = match update::kind() {
@@ -275,29 +265,34 @@ impl App {
                             _ => "the package: unpack it over this one",
                         };
                         small(ui, &format!("Download {what} ({:.0} MB).", mb(a.package.size)));
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.add(theme::primary("Download")).on_hover_text(&a.package.url).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(&a.package.url));
-                            }
-                            close = ui.add(theme::ghost("Later")).clicked();
-                        });
+                        let answer = Answers::new("Download").tip(&a.package.url).cancel("Later").show(ui);
+                        if answer == Some(Answer::Main) {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(&a.package.url));
+                        }
+                        answer
                     }
                 }
-            });
-        crate::theme::close_hover(ctx, &shown);
+            })
+            .and_then(|w| w.inner.flatten());
+        let main = answer == Some(Answer::Main);
         let u = &mut self.shell.updates;
-        if stop && let Some(d) = &u.download {
+        if progress.is_some()
+            && answer == Some(Answer::Other)
+            && let Some(d) = &u.download
+        {
             d.stop();
         }
-        if install && let (Some(i), Some(a)) = (inst, available) {
+        if main
+            && ready.is_none()
+            && let (Some(i), Some(a)) = (inst, available)
+        {
             u.error.clear();
             u.download = Some(Download::start(i, a.package.clone(), a.version.clone()));
         }
-        if !open || close {
+        if answer == Some(Answer::Cancel) {
             u.open = false;
         }
-        if restart && let Some((program, _)) = ready {
+        if main && let Some((program, _)) = ready {
             self.restart_into(ctx, program);
         }
     }

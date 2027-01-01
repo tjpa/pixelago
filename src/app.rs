@@ -5,6 +5,7 @@
 //! benchmark measure the canvas.
 
 mod agent;
+mod ask;
 mod bars;
 mod console;
 mod console_text;
@@ -1109,6 +1110,9 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        if self.viewer.is_none() {
+            ask::keep_keys(ctx);
+        }
         let now = ctx.input(|i| i.time);
         self.stats.frame(now, frame.info().cpu_usage);
         self.handle(ctx, now);

@@ -4,7 +4,9 @@
 //! Undo keeps whole graphs. A change is recorded once it settles: no button held and nothing changed for
 //! `SETTLE` seconds, so a drag or a burst of typing is one step.
 
-use egui::{Key, vec2};
+use super::ask::{self, Answer, Answers};
+use crate::theme;
+use egui::vec2;
 use pixelago_protocol::ClientMsg;
 
 use super::App;
@@ -268,43 +270,47 @@ impl App {
         }
         if self.tab().doc.save_window {
             let mut open = true;
-            let mut go = false;
-            let shown = egui::Window::new("Save the workflow as")
-                .open(&mut open)
+            let taken = self
+                .shared
+                .files
+                .get("graphs")
+                .is_some_and(|names| names.iter().any(|n| n == self.tab().doc.save_name.trim()));
+            let named = !self.tab().doc.save_name.trim().is_empty();
+            let answer = egui::Window::new("Save the workflow as")
                 .collapsible(false)
+                .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
                 .show(ctx, |ui| {
+                    ui.set_width(ask::WIDTH);
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut self.tab_mut().doc.save_name)
-                            .margin(crate::theme::FIELD_MARGIN)
-                            .hint_text("name")
-                            .desired_width(260.0),
+                            .margin(theme::FIELD_MARGIN)
+                            .hint_text("Name")
+                            .desired_width(f32::INFINITY),
                     );
                     if std::mem::take(&mut self.tab_mut().doc.focus_name) {
                         r.request_focus();
                     }
-                    if (r.lost_focus() || r.has_focus()) && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        go = true;
-                    }
-                    ui.small("Letters, digits, spaces, - _ and . (not first). A workflow of that name is replaced.");
-                    if let Some(names) = self.shared.files.get("graphs")
-                        && names.iter().any(|n| n == self.tab().doc.save_name.trim())
-                    {
-                        ui.colored_label(
-                            crate::theme::err_text(),
-                            "A workflow of this name exists: saving replaces it.",
-                        );
-                    }
-                    if ui.button("Save").clicked() {
-                        go = true;
-                    }
-                });
-            crate::theme::close_hover(ctx, &shown);
-            if go && !self.tab().doc.save_name.trim().is_empty() {
+                    ui.add_space(2.0);
+                    let (said, color) = match taken {
+                        true => ("You have a workflow of this name: saving replaces it.", theme::WARN),
+                        false => (
+                            "Letters, digits, spaces, - _ and . (not first). A / puts it in a folder.",
+                            theme::muted(),
+                        ),
+                    };
+                    ui.label(egui::RichText::new(said).size(12.0).color(color));
+                    Answers::new(if taken { "Replace" } else { "Save" })
+                        .enabled(named)
+                        .show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            if answer == Some(Answer::Main) {
                 let n = self.tab().doc.save_name.clone();
                 self.save_as(&n);
                 open = false;
-            } else if !open {
+            } else if answer == Some(Answer::Cancel) {
+                open = false;
                 // not saved after all: a close waiting on it is called off
                 let here = self.here();
                 self.wfs.close_after_save.remove(&here);

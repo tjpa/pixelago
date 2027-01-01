@@ -1023,8 +1023,9 @@ impl App {
             let (mut now_asked, mut renew) = (asked, false);
             row(ui, "New access token", |ui| {
                 if asked {
-                    renew = ui.button("Replace it").clicked();
-                    now_asked = !renew && !ui.button("Cancel").clicked();
+                    now_asked = !ui.add(theme::ghost("Cancel")).clicked();
+                    renew = ui.add(theme::danger("Replace it")).clicked();
+                    now_asked &= !renew;
                 } else if let Some(t) = &self.files.new_token {
                     ui.add(egui::Label::new(RichText::new(t).monospace().color(theme::text_body())).selectable(true));
                     if ui.button("Copy").clicked() {

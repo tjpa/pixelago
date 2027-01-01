@@ -4,6 +4,7 @@
 //! (the texts of the workflow naming it following) and removed here; the library is saved to the engine once it
 //! stands still.
 
+use super::ask::{Answer, Answers};
 use egui::{RichText, Sense, vec2};
 use pixelago_protocol::ClientMsg;
 
@@ -273,18 +274,17 @@ fn environment_row(ui: &mut egui::Ui, lib: &mut Library, env: &mut String, share
             )
             .wrap(),
         );
-        ui.horizontal(|ui| {
-            if ui.add(theme::danger("Remove")).clicked() {
-                lib.environments.remove(i);
-                env.clear();
-                asks.lib = true;
-                asks.env = true;
-                ui.data_mut(|d| d.remove::<bool>(sure));
-            }
-            if ui.button("Cancel").clicked() {
-                ui.data_mut(|d| d.remove::<bool>(sure));
-            }
-        });
+        ui.add_space(4.0);
+        let answer = Answers::new("Remove").deletes().in_panel(ui);
+        if answer == Some(Answer::Main) {
+            lib.environments.remove(i);
+            env.clear();
+            asks.lib = true;
+            asks.env = true;
+        }
+        if answer.is_some() {
+            ui.data_mut(|d| d.remove::<bool>(sure));
+        }
     }
 }
 

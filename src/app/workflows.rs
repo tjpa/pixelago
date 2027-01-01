@@ -7,6 +7,7 @@
 //! an untouched untitled one. Closing a tab with unsaved changes asks first. The open tabs, with their unsaved
 //! changes, are kept between runs beside the settings (in the browser, in its local storage).
 
+use super::ask::{self, Answer, Answers};
 use std::collections::{HashMap, HashSet};
 
 use egui::{Align, Layout, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -807,40 +808,35 @@ impl App {
             return;
         }
         let name = self.tab().doc.name.clone().unwrap_or_else(|| "untitled".into());
-        let mut answer = None;
-        egui::Window::new(format!("Close {name}?"))
+        let away = if self.connected {
+            ""
+        } else {
+            "Not connected to an engine"
+        };
+        let answer = egui::Window::new(format!("Close {name}?"))
             .id(egui::Id::new("close workflow question"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -60.0))
             .show(ctx, |ui| {
+                ui.set_width(ask::WIDTH);
                 ui.label(RichText::new("It has changes that are not saved.").color(theme::text_body()));
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(self.connected, theme::primary("Save"))
-                        .on_disabled_hover_text("Not connected to an engine")
-                        .clicked()
-                    {
-                        answer = Some(0);
-                    }
-                    if ui.add(theme::danger("Don't save")).clicked() {
-                        answer = Some(1);
-                    }
-                    if ui.add(theme::ghost("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                        answer = Some(2);
-                    }
-                });
-            });
+                Answers::new("Save")
+                    .enabled(self.connected)
+                    .tip(away)
+                    .other_loses("Don't save")
+                    .show(ui)
+            })
+            .and_then(|w| w.inner.flatten());
         match answer {
-            Some(0) => {
+            Some(Answer::Main) => {
                 self.wfs.closing = None;
                 self.wfs.close_after_save.insert(id);
                 self.save();
             }
-            Some(1) => self.close_tab(id),
-            Some(2) => self.wfs.closing = None,
-            _ => {}
+            Some(Answer::Other) => self.close_tab(id),
+            Some(Answer::Cancel) => self.wfs.closing = None,
+            None => {}
         }
     }
 

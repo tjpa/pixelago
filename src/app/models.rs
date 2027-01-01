@@ -13,6 +13,7 @@
 //! native app's, and only where it knows the engine's models folder (its own engine, or an engine command with
 //! `--models`); elsewhere each file has its link to copy.
 
+use super::ask::{Answer, Answers};
 use egui::{RichText, vec2};
 use pixelago_protocol::models::{Download, alternatives, fetchable, known};
 use pixelago_protocol::{ClientMsg, Input, Problem};
@@ -489,15 +490,13 @@ impl App {
             .iter()
             .filter(|k| need.rows[**k].fetch && fetchable(&need.rows[**k].file).is_some())
             .count();
-        let mut open = true;
-        let shown = egui::Window::new("Models this workflow needs")
+        let answer = egui::Window::new("Models this workflow needs")
             .collapsible(false)
             .resizable(false)
             .default_width(500.0)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
-            .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_max_width(500.0);
+                ui.set_width(500.0);
                 let hand = missing.iter().filter(|k| fetchable(&need.rows[**k].file).is_none()).count();
                 let intro = if !can_fetch {
                     "You don't have the models below yet. Put them in the engine's models folder (each has its link); they are ticked off here as they arrive.".to_string()
@@ -644,43 +643,28 @@ impl App {
                         }
                     });
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if fetching {
-                        if ui.add(theme::ghost("Hide")).clicked() {
-                            hide = true;
-                        }
-                        if ui.add(theme::ghost("Stop download")).clicked() {
-                            stop = true;
-                        }
-                    } else {
-                        let label = if n_fetch == 0 {
-                            "I'll add them myself".to_string()
-                        } else if run_after && n_fetch == missing.len() {
-                            format!("Download {} and run", size(to_fetch))
-                        } else {
-                            format!("Download {}", size(to_fetch))
-                        };
-                        if ui.add(theme::primary(&label)).clicked() {
-                            if n_fetch == 0 {
-                                hide = true;
-                            } else {
-                                start = true;
-                            }
-                        }
-                        if ui.add(theme::ghost("Not now")).clicked() {
-                            close = true;
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.checkbox(&mut run_after, RichText::new("Run when ready").size(11.5).color(theme::muted()));
-                    });
-                });
-            });
-        crate::theme::close_hover(ctx, &shown);
-        if !open {
-            close = !fetching;
-            hide = fetching;
+                ui.add_space(4.0);
+                ui.checkbox(&mut run_after, RichText::new("Run when ready").size(11.5).color(theme::muted()));
+                if fetching {
+                    return Answers::only("Hide").cancel_tip("The download goes on").other("Stop download").show(ui);
+                }
+                let label = if n_fetch == 0 {
+                    "I'll add them myself".to_string()
+                } else if run_after && n_fetch == missing.len() {
+                    format!("Download {} and run", size(to_fetch))
+                } else {
+                    format!("Download {}", size(to_fetch))
+                };
+                Answers::new(&label).cancel("Not now").show(ui)
+            })
+            .and_then(|w| w.inner.flatten());
+        match answer {
+            Some(Answer::Main) if n_fetch == 0 => hide = true,
+            Some(Answer::Main) => start = true,
+            Some(Answer::Cancel) if fetching => hide = true,
+            Some(Answer::Cancel) => close = true,
+            Some(Answer::Other) => stop = true,
+            None => {}
         }
         // what was chosen
         for (k, file) in set_file {

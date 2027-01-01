@@ -13,6 +13,7 @@
 //! A connection from another machine changes files only with the engine's access token (Preferences, Engine); without
 //! it the browser only reads.
 
+use super::ask::{self, Answer, Answers};
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
@@ -2698,7 +2699,6 @@ impl App {
     /// The trash window, and the questions before deleting for good.
     pub(super) fn file_manager_windows(&mut self, ctx: &egui::Context) {
         if let Some(ask) = &self.files.ask_move {
-            let (mut update, mut only, mut cancel) = (false, false, false);
             let n = ask.workflows.len();
             let title = if n == 1 {
                 "Update the workflow that uses it?".to_string()
@@ -2707,13 +2707,13 @@ impl App {
             };
             let shown: Vec<&str> = ask.workflows.iter().take(8).map(String::as_str).collect();
             let more = n.saturating_sub(shown.len());
-            egui::Window::new(title)
+            let answer = egui::Window::new(title)
                 .id(egui::Id::new("ask model move"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
                 .show(ctx, |ui| {
-                    ui.set_max_width(380.0);
+                    ui.set_width(ask::WIDTH);
                     ui.label(
                         RichText::new("Saved workflows name this model by where it is. Updated, they name it where it goes; moved only, they will not find it.")
                             .color(theme::text_body()),
@@ -2725,32 +2725,28 @@ impl App {
                     if more > 0 {
                         ui.label(RichText::new(format!("and {more} more")).color(theme::faint()).size(12.0));
                     }
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        update = ui.add(theme::primary("Update")).clicked();
-                        only = ui.add(theme::ghost("Move only")).clicked();
-                        cancel = ui.add(theme::ghost("Cancel")).clicked();
-                    });
-                });
-            if update || only {
-                let ask = self.files.ask_move.take().unwrap();
-                self.send_move(MODELS, ask.act, update);
-            } else if cancel || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.files.ask_move = None;
+                    Answers::new("Update").other("Move only").show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            if let Some(a) = answer
+                && let Some(ask) = self.files.ask_move.take()
+                && a != Answer::Cancel
+            {
+                self.send_move(MODELS, ask.act, a == Answer::Main);
             }
         }
         if let Some((root, paths)) = self.files.confirm.clone() {
-            let (mut yes, mut no) = (false, false);
             let what = if paths.len() == 1 {
                 format!("“{}”", shown(&root, base_of(&paths[0]), false))
             } else {
                 items(paths.len())
             };
-            egui::Window::new("Delete for good?")
+            let answer = egui::Window::new("Delete for good?")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
                 .show(ctx, |ui| {
+                    ui.set_width(ask::WIDTH);
                     ui.label(
                         RichText::new(format!(
                             "{what} will be deleted at once, not moved to the trash. This cannot be undone."
@@ -2762,21 +2758,17 @@ impl App {
                             .color(theme::faint())
                             .size(11.5),
                     );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        yes = ui.add(theme::danger("Delete")).clicked();
-                        no = ui.add(theme::ghost("Cancel")).clicked();
-                    });
-                });
-            if yes {
+                    Answers::new("Delete").deletes().show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            if answer == Some(Answer::Main) {
                 self.delete_files(&root, paths);
             }
-            if yes || no || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if answer.is_some() {
                 self.files.confirm = None;
             }
         }
         if let Some(ids) = self.files.purge.clone() {
-            let (mut yes, mut no) = (false, false);
             let what = if ids.is_empty() {
                 format!("Everything in the trash ({})", items(self.files.trash.len()))
             } else if ids.len() == 1 {
@@ -2790,26 +2782,26 @@ impl App {
             } else {
                 items(ids.len())
             };
-            egui::Window::new("Delete for good?")
+            let answer = egui::Window::new("Delete for good?")
                 .id(egui::Id::new("purge trash"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, -40.0))
                 .show(ctx, |ui| {
+                    ui.set_width(ask::WIDTH);
                     ui.label(
                         RichText::new(format!("{what} will be deleted. This cannot be undone."))
                             .color(theme::text_body()),
                     );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        yes = ui.add(theme::danger("Delete")).clicked();
-                        no = ui.add(theme::ghost("Cancel")).clicked();
-                    });
-                });
-            if yes && let Some(c) = &mut self.conn {
+                    Answers::new("Delete").deletes().show(ui)
+                })
+                .and_then(|w| w.inner.flatten());
+            if answer == Some(Answer::Main)
+                && let Some(c) = &mut self.conn
+            {
                 c.send(&ClientMsg::EmptyTrash { ids });
             }
-            if yes || no || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if answer.is_some() {
                 self.files.purge = None;
             }
         }
