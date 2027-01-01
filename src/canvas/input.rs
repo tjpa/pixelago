@@ -333,7 +333,7 @@ impl Canvas {
                 from,
                 tos,
                 snap: Some(End::Out(id, slot)),
-            } => {
+            } if from != (id, slot) => {
                 for w in g
                     .wires
                     .iter_mut()

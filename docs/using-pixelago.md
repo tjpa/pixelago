@@ -26,6 +26,7 @@ New here? Start with [your first image](../README.md#make-your-first-image), the
 | Connect two nodes | Drag from an output to an input of the same colour |
 | Add a node already connected | Drag a wire onto empty space, then choose a node that fits |
 | Disconnect | Drag the wire out of its input |
+| Move all wires of an output to another | Hold Shift and drag from the output |
 | Select several | Drag a box around them (Shift adds to the selection) |
 | Rename a node | Double-click its header |
 | Resize a node | Drag any corner; double-click the corner to undo it |

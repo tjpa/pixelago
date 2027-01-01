@@ -4,7 +4,7 @@
 //! (others dim and refuse), its end snapping onto a fitting input near the pointer (or the one a drop on the node under
 //! it takes) and holding it until dragged clearly away, a label naming it; dragging out of a wired input picks its wire
 //! up, out of an empty one draws a wire back to an output; Shift-dragging a wired output moves all its wires to another
-//! output; a wire near the canvas's edge pans the view; dropping on empty space opens the search with the node types
+//! output (they hold on to the one they leave until dragged clearly away, and snap back onto it); a wire near the canvas's edge pans the view; dropping on empty space opens the search with the node types
 //! that take that port, wired on choice. Double-click or right-click empty space to add a node.
 //! Values are edited on the nodes (widgets scaled with the view, from zoom 0.6) or in the Properties panel. A running
 //! node shows its progress, a sampler its preview, an image node its image; the engine's problems mark their node
@@ -1415,19 +1415,20 @@ impl Canvas {
     }
 
     /// Whether the wire in hand may come from output `slot` (port `port`) of node `node`: drawn back from an input, an
-    /// output whose port fits it; a fan, another output fitting every input it goes into (on none of their nodes).
+    /// output whose port fits it; a fan, the output it was taken from, or another fitting every input it goes into (on
+    /// none of their nodes).
     fn takes_out(&self, sh: &Shared, node: u32, slot: u32, port: u32) -> bool {
         match &self.drag {
             Drag::WireBack { to, port: ip, .. } => to.0 != node && sh.fits(port, *ip),
             Drag::Fan { from, tos, .. } => {
-                *from != (node, slot) && tos.iter().all(|(to, ip)| to.0 != node && sh.fits(port, *ip))
+                *from == (node, slot) || tos.iter().all(|(to, ip)| to.0 != node && sh.fits(port, *ip))
             }
             _ => false,
         }
     }
 
     /// The socket of node `id` a drop of the wire in hand on its body takes: its first input that fits, a free one
-    /// first; or its first output that fits.
+    /// first; or its first output that fits (a fan's own output before any other of its node).
     fn body_end(&self, g: &EGraph, cat: &Catalog, sh: &Shared, id: u32, inputs: bool) -> Option<End> {
         let t = g.node(id)?.spec(cat)?;
         if inputs {
@@ -1441,6 +1442,10 @@ impl Canvas {
                 .iter()
                 .find(|n| !g.wires.iter().any(|w| w.to.0 == id && &&w.to.1 == *n));
             free.or(names.first()).map(|n| End::In(id, (*n).clone()))
+        } else if let Drag::Fan { from, .. } = &self.drag
+            && from.0 == id
+        {
+            Some(End::Out(id, from.1))
         } else {
             (0..t.outputs.len())
                 .find(|&j| self.takes_out(sh, id, j as u32, t.outputs[j].port))
@@ -3323,6 +3328,30 @@ mod tests {
         c.wire_snap(rect, &g, &cat, &sh, Some(out2));
         assert!(c.drag_end(rect, &mut g, &cat, &sh, Some(out2)));
         assert_eq!(g.wires.len(), 1);
+        assert_eq!(g.wires[0].from, (2, 0));
+
+        // a fan holds on to the output it is taken from until dragged clearly away, snaps back onto it when brought
+        // near again, and let go there changes nothing
+        let rects = c.rects(rect, &g, &cat);
+        let own = c.out_socket(rects[&2].0, &rects[&2].2, 0);
+        drop(rects);
+        c.drag = Drag::Fan {
+            from: (2, 0),
+            tos: vec![((3, "diffusion_model".into()), 1)],
+            snap: None,
+        };
+        let held = Some(End::Out(2, 0));
+        for (right, snap) in [
+            (6.0, held.clone()),
+            (SNAP_OFF - 2.0, held.clone()),
+            (SNAP_OFF + 2.0, None),
+            (SNAP_ON + 6.0, None),
+            (SNAP_ON - 2.0, held),
+        ] {
+            c.wire_snap(rect, &g, &cat, &sh, Some(own + vec2(right, 0.0)));
+            assert_eq!(c.wire_hand().unwrap().1, snap.as_ref(), "{right} px away");
+        }
+        assert!(!c.drag_end(rect, &mut g, &cat, &sh, Some(own)));
         assert_eq!(g.wires[0].from, (2, 0));
 
         // drawn back from the sampler's empty model input, over loader 1's body: connected from loader 1
