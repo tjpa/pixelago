@@ -12,6 +12,8 @@ use crate::theme;
 const TINT: [u8; 3] = [0x6f, 0xd8, 0xa0];
 /// Undo steps kept.
 const UNDO: usize = 40;
+/// The largest brush, in pixels from its middle.
+const MOST_RADIUS: f32 = 500.0;
 
 pub(super) struct MaskEditor {
     /// the tab and the Load image node it paints for, and the file the node names
@@ -167,6 +169,15 @@ impl MaskEditor {
         }
     }
 
+    /// The brush a quarter larger or smaller, by a whole pixel at least.
+    fn step_size(&mut self, up: bool) {
+        let r = self.radius;
+        self.radius = match up {
+            true => (r * 1.25).round().max(r + 1.0).min(MOST_RADIUS),
+            false => (r / 1.25).round().min(r - 1.0).max(1.0),
+        };
+    }
+
     /// The brush pressed at `p` (pixels).
     fn dab(&mut self, p: Pos2) {
         let r = self.radius.max(0.5);
@@ -223,6 +234,14 @@ enum Asked {
 impl App {
     /// Opens Paint mask for the Load image node `node` of this tab: its picture is asked for at full size.
     pub(super) fn paint_mask(&mut self, node: u32) {
+        // (the window leaves the app under it usable, so this can be asked for again)
+        if self.mask_editor.as_ref().is_some_and(|m| !m.undo.is_empty()) {
+            self.set_status(
+                "Save the mask you are painting, or cancel it, before painting another.",
+                true,
+            );
+            return;
+        }
         let Some(pixelago_protocol::Input::Text(file)) =
             self.tab().graph.node(node).and_then(|n| n.lits.get("image")).cloned()
         else {
@@ -330,10 +349,10 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
                 m.erase = true;
             }
             if i.consume_key(egui::Modifiers::NONE, egui::Key::OpenBracket) {
-                m.radius = (m.radius / 1.25).max(1.0).round();
+                m.step_size(false);
             }
             if i.consume_key(egui::Modifiers::NONE, egui::Key::CloseBracket) {
-                m.radius = (m.radius * 1.25).min(1000.0).round();
+                m.step_size(true);
             }
             if i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) {
                 m.step_back(true);
@@ -349,7 +368,7 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
         ui.add_space(8.0);
         ui.label(RichText::new("Size").color(theme::muted()));
         ui.add(
-            egui::Slider::new(&mut m.radius, 1.0..=500.0)
+            egui::Slider::new(&mut m.radius, 1.0..=MOST_RADIUS)
                 .logarithmic(true)
                 .integer(),
         )
@@ -478,4 +497,28 @@ fn picture_image(ctx: &egui::Context, w: usize, h: usize, rgba: &[u8]) -> egui::
 fn overlay_image(w: usize, h: usize, k: usize) -> egui::ColorImage {
     let (ow, oh) = ((w / k).max(1), (h / k).max(1));
     egui::ColorImage::new([ow, oh], vec![Color32::TRANSPARENT; ow * oh])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_size_keys_go_through_every_small_size() {
+        let mut m = MaskEditor::new(&egui::Context::default(), 1, 1, "a.png".into(), 8, 8, vec![255; 256]);
+        m.radius = 1.0;
+        let mut sizes = vec![];
+        for _ in 0..5 {
+            m.step_size(true);
+            sizes.push(m.radius);
+        }
+        assert_eq!(sizes, [2.0, 3.0, 4.0, 5.0, 6.0]);
+        for _ in 0..9 {
+            m.step_size(false);
+        }
+        assert_eq!(m.radius, 1.0);
+        m.radius = 490.0;
+        m.step_size(true);
+        assert_eq!(m.radius, MOST_RADIUS);
+    }
 }
