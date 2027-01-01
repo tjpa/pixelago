@@ -491,7 +491,10 @@ impl App {
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
             match std::fs::read(&path) {
-                Ok(bytes) => self.open_file(ctx, &name, bytes, None),
+                Ok(bytes) => {
+                    self.drops.took.clear();
+                    self.open_file(ctx, &name, bytes, None);
+                }
                 Err(e) => self.set_status(&format!("Cannot read {}: {e}", path.display()), true),
             }
         }
@@ -605,7 +608,10 @@ impl App {
                     match (self.files.pick_image.take(), self.files.pick_upload.take()) {
                         (Some(at), _) => self.take_image(ctx, at, &name, bytes),
                         (None, Some((_, to))) => self.upload_input(&name, bytes, &to),
-                        (None, None) => self.open_file(ctx, &name, bytes, None),
+                        (None, None) => {
+                            self.drops.took.clear();
+                            self.open_file(ctx, &name, bytes, None);
+                        }
                     }
                 }
                 crate::webfile::Done::Blobs(picked) => match self.files.pick_upload.take() {

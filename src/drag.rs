@@ -48,6 +48,9 @@ pub fn listen(canvas: &web_sys::HtmlCanvasElement) {
 /// Dropped files and where they go.
 #[derive(Default)]
 pub struct Drops {
+    /// the nodes that took a file of the last drop (by their tabs), and whether they were made for it: a node takes one file
+    /// of a drop, and the others go to nodes of their own
+    pub took: Vec<(u64, u32, bool)>,
     /// (the desktop) files dropped before the pointer told its place, and when
     #[cfg(not(target_arch = "wasm32"))]
     waiting: Vec<DroppedFile>,

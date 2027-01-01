@@ -577,6 +577,7 @@ impl App {
         let Some((files, pointer)) = self.drops.ready(ctx) else {
             return;
         };
+        self.drops.took.clear();
         // (dropped on Inputs: uploaded into its folder under their own names)
         let inputs = self.drop_on_inputs(pointer).then(|| self.inputs_folder());
         // (natively, where the engine takes files in pieces: put a piece at a time, never read whole; on Models, models)
@@ -647,8 +648,10 @@ impl App {
                 return;
             }
             let kind = pixelago_protocol::file_kind(name);
+            // (not one that an earlier file of this drop made here)
             let on = pointer
                 .and_then(|p| self.tab().canvas.node_at(p, &self.tab().graph, &self.cat))
+                .filter(|id| !self.drops.took.contains(&(self.here(), *id, true)))
                 .and_then(|id| self.loads((self.here(), id)));
             // a video dropped on a Load audio node is there for its sound, and on a Load video node for itself; else one
             // Pixelago saved opens the graph that made it, and another is for a new Load video node
@@ -723,6 +726,7 @@ impl App {
     ) {
         {
             let is_load = |g: &EGraph, id: u32| g.node(id).is_some_and(|n| n.kind == kind);
+            let has_one = |id: u32| self.drops.took.iter().any(|t| (t.0, t.1) == (self.here(), id));
             // Where the drop's place is known, the Load image node under it takes the picture, and a drop elsewhere
             // makes a new one; where it isn't, a selected Load image node takes it.
             let target = match pointer {
@@ -730,14 +734,14 @@ impl App {
                     .tab()
                     .canvas
                     .node_at(p, &self.tab().graph, &self.cat)
-                    .filter(|id| is_load(&self.tab().graph, *id)),
+                    .filter(|id| is_load(&self.tab().graph, *id) && !has_one(*id)),
                 None => self
                     .tab()
                     .canvas
                     .selected
                     .iter()
                     .copied()
-                    .find(|id| is_load(&self.tab().graph, *id)),
+                    .find(|id| is_load(&self.tab().graph, *id) && !has_one(*id)),
             };
             let node = match target {
                 Some(id) => id,
@@ -759,6 +763,7 @@ impl App {
                     id
                 }
             };
+            self.drops.took.push((self.here(), node, target.is_none()));
             let rgba = img.map(|i| i.to_rgba8());
             let shown = rgba
                 .as_ref()
@@ -1019,15 +1024,15 @@ impl App {
                 let at = self.tab().canvas.last_rect().center();
                 self.tab_mut().canvas.zoom_to(z, at);
             }
-            self.canvas_notes(ui);
+            self.canvas_notes(ui, below);
             #[cfg(not(target_arch = "wasm32"))]
             self.models_folder_button(ui);
         });
     }
 
     /// Along the canvas's edges: where a dragged file can go (the node under it that loads such files outlined), and the
-    /// problems of the graph as a whole.
-    fn canvas_notes(&self, ui: &mut egui::Ui) {
+    /// problems of the graph as a whole. `below`: where the bars at its top end.
+    fn canvas_notes(&self, ui: &mut egui::Ui, below: f32) {
         if let Some(p) = self.drops.over(ui.ctx()) {
             let (t, g) = (&self.tab().canvas, &self.tab().graph);
             if let Some(r) = t
@@ -1052,7 +1057,7 @@ impl App {
                 egui::StrokeKind::Inside,
             );
             ui.painter().text(
-                r.center_top() + vec2(0.0, 28.0),
+                egui::pos2(r.center().x, below + 18.0),
                 egui::Align2::CENTER_CENTER,
                 "Drop an image on a Load image node, anywhere for a new one, or a workflow (.json)",
                 theme::semibold(14.0),

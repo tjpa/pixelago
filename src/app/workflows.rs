@@ -1531,6 +1531,40 @@ mod tests {
         assert!(!a.tab().error);
     }
 
+    /// Pictures dropped together go to a node each: the one they are dropped on takes the first, and the others get new ones.
+    #[test]
+    fn pictures_dropped_together_go_to_a_node_each() {
+        let ctx = &egui::Context::default();
+        let mut a = app();
+        let catalog: Vec<pixelago_protocol::NodeTypeSpec> = serde_json::from_str(
+            r#"[{"type":"LoadImage","title":"Load image","output":false,"outputs":[],"inputs":[{"name":"image","kind":"text"}]}]"#,
+        )
+        .unwrap();
+        a.take_catalog(catalog);
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+        let at = Some(egui::pos2(300.0, 300.0));
+        a.open_file(ctx, "a.png", png.clone(), at);
+        a.open_file(ctx, "b.png", png.clone(), at);
+        assert_eq!(a.tab().graph.nodes.len(), 2);
+        let first = a.tab().graph.nodes[0].id;
+        // another drop there, of two: the first is for the node that is there
+        a.drops.took.clear();
+        a.open_file(ctx, "c.png", png.clone(), at);
+        assert_eq!(a.drops.took, [(a.here(), first, false)]);
+        a.open_file(ctx, "d.png", png.clone(), at);
+        assert_eq!(a.tab().graph.nodes.len(), 3);
+        // where the place is not known, the selected node (the last one made) takes the first
+        a.drops.took.clear();
+        a.open_file(ctx, "e.png", png.clone(), None);
+        assert_eq!(a.tab().graph.nodes.len(), 3);
+        a.open_file(ctx, "f.png", png, None);
+        assert_eq!(a.tab().graph.nodes.len(), 4);
+    }
+
     /// A file dropped or chosen that is no workflow opens no tab; the card at the top says so plainly, offers no
     /// report, and the console keeps what the reader said. Another program's JSON, or no JSON at all, is not a
     /// Pixelago workflow; one with Pixelago's mark that does not read is a damaged one.
