@@ -224,6 +224,11 @@ impl MaskEditor {
     }
 }
 
+/// Whether a node loads an image that a mask can be painted on.
+pub(super) fn takes_mask(n: &crate::editor::ENode) -> bool {
+    n.kind == "LoadImage" && matches!(n.lits.get("image"), Some(pixelago_protocol::Input::Text(f)) if !f.is_empty())
+}
+
 /// What the window asked for.
 enum Asked {
     Nothing,
@@ -502,6 +507,20 @@ fn overlay_image(w: usize, h: usize, k: usize) -> egui::ColorImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_node_that_names_an_image_takes_a_mask() {
+        let mut n = crate::editor::ENode {
+            kind: "LoadImage".into(),
+            ..Default::default()
+        };
+        assert!(!takes_mask(&n));
+        n.lits
+            .insert("image".into(), pixelago_protocol::Input::Text("a.png".into()));
+        assert!(takes_mask(&n));
+        n.kind = "LoadVideo".into();
+        assert!(!takes_mask(&n));
+    }
 
     #[test]
     fn the_size_keys_go_through_every_small_size() {

@@ -42,6 +42,8 @@ pub enum Icon {
     Align,
     /// a pencil
     Rename,
+    /// a paintbrush, its bristles at the lower left (paint a mask)
+    Brush,
     /// a frame's corners closing in on a box
     Fit,
     /// a closed padlock
@@ -160,6 +162,23 @@ pub fn paint(p: &egui::Painter, at: Pos2, icon: Icon, color: Color32, size: f32)
                 out.push(Shape::circle_filled(c + vec2(kx, dy), 1.9, crate::theme::panel()));
                 out.push(Shape::circle_stroke(c + vec2(kx, dy), 1.9, s));
             }
+        }
+        Icon::Brush => {
+            let line = |at: &[(f32, f32)]| at.iter().map(|(x, y)| c + vec2(*x, *y)).collect::<Vec<_>>();
+            out.push(Shape::closed_line(
+                line(&[(5.0, -7.2), (7.2, -5.0), (0.8, 1.8), (-1.8, -0.8)]),
+                s,
+            ));
+            let bristles = [
+                (-1.8, -0.8),
+                (-4.6, 0.6),
+                (-5.4, 3.6),
+                (-7.2, 6.4),
+                (-2.6, 5.8),
+                (0.0, 4.6),
+                (0.8, 1.8),
+            ];
+            out.push(Shape::line(line(&bristles), s));
         }
         Icon::Image => {
             let r = egui::Rect::from_center_size(c, vec2(15.0, 12.0));

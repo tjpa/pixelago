@@ -437,6 +437,10 @@ pub struct View {
     pub download: bool,
     /// it is a video: viewing it plays it
     pub video: bool,
+    /// the kind of file the node loads, of which another can be chosen on this computer ("image" or "video")
+    pub loads: Option<&'static str>,
+    /// a mask can be painted on it
+    pub mask: bool,
 }
 
 /// What every workflow's canvas shares, kept once by the app and lent to the canvas shown: the engine's file lists
@@ -451,6 +455,8 @@ pub struct Shared {
     pub expand: Option<(u32, String)>,
     /// a Load image node to choose a picture for from this computer: the app opens the dialog
     pub choose: Option<u32>,
+    /// one to paint a mask on its picture for
+    pub mask: Option<u32>,
     /// a node whose picture is to be viewed at full size, and one whose picture is to be saved out of the app
     pub view: Option<u32>,
     pub download: Option<u32>,
@@ -2701,7 +2707,8 @@ impl Canvas {
         changed
     }
 
-    /// Over a node's picture, with the pointer on it: View, and for one a run saved, Download, at its top right.
+    /// Over a node's picture, with the pointer on it, at its top right: for one the node loads, to choose another and to
+    /// paint a mask; View; and for one a run saved, Download. A picture too small for all has only the last two.
     #[allow(clippy::too_many_arguments)]
     fn picture_buttons(
         &self,
@@ -2718,7 +2725,13 @@ impl Canvas {
             return;
         };
         let at = node::picture_rect(nr, lay, self.zoom, p);
-        let count = 1 + v.download as usize;
+        let own = v.loads.is_some() as usize + v.mask as usize;
+        let always = 1 + v.download as usize;
+        let own = match at.width() >= SIDE * (own + always) as f32 + 12.0 {
+            true => own,
+            false => 0,
+        };
+        let count = own + always;
         let all = Rect::from_min_size(
             at.right_top() + vec2(-6.0 - SIDE * count as f32, 6.0),
             vec2(SIDE * count as f32, SIDE),
@@ -2768,10 +2781,29 @@ impl Canvas {
             )
         };
         let tip = if v.view { tip } else { "Not connected to an engine" };
-        if button(0, icon, tip, v.view) {
+        if own > 0 {
+            let offline = "Not connected to an engine";
+            let choose = match v.loads {
+                Some("video") => "Choose another video on this computer",
+                _ => "Choose another image on this computer",
+            };
+            let choose = if v.view { choose } else { offline };
+            if v.loads.is_some() && button(0, Icon::Upload, choose, v.view) {
+                sh.choose = Some(n.id);
+            }
+            let paint = if v.view {
+                "Paint the part of the image to repaint"
+            } else {
+                offline
+            };
+            if v.mask && button(own - 1, Icon::Brush, paint, v.view) {
+                sh.mask = Some(n.id);
+            }
+        }
+        if button(own, icon, tip, v.view) {
             sh.view = Some(n.id);
         }
-        if v.download && button(1, Icon::Fetch, save, true) {
+        if v.download && button(own + 1, Icon::Fetch, save, true) {
             sh.download = Some(n.id);
         }
     }

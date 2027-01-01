@@ -968,6 +968,9 @@ impl App {
             if let Some(id) = self.shared.choose.take() {
                 self.choose_image(ui.ctx(), (self.here(), id));
             }
+            if let Some(id) = self.shared.mask.take() {
+                self.paint_mask(id);
+            }
             // a node's picture to view, or to save
             if let Some(id) = self.shared.view.take() {
                 self.view_node(id);

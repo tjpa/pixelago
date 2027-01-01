@@ -455,7 +455,15 @@ impl App {
             .filter(|(id, _)| t.canvas.pictures.contains_key(id))
             .map(|(id, (view, download))| {
                 let video = t.node_videos.contains_key(&id);
-                (id, crate::canvas::View { view, download, video })
+                let node = t.graph.node(id);
+                let view = crate::canvas::View {
+                    view,
+                    download,
+                    video,
+                    loads: node.and_then(|n| crate::editor::loads(&n.kind)),
+                    mask: node.is_some_and(super::mask::takes_mask),
+                };
+                (id, view)
             })
             .collect();
     }

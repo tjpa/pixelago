@@ -2,7 +2,6 @@
 //! and its Node, Image and JSON tabs (the Gallery's and the Queue's are in `gallery` and `queue`).
 
 use egui::{Color32, RichText, Sense, Stroke, pos2, vec2};
-use pixelago_protocol::Input;
 
 use super::{App, Tab};
 use crate::editor::EGraph;
@@ -190,9 +189,7 @@ impl App {
         }
         // a Load image node with a picture: paint its mask (inpainting)
         if let [id] = self.tab().canvas.selected.iter().copied().collect::<Vec<_>>()[..]
-            && self.tab().graph.node(id).is_some_and(|n| {
-                n.kind == "LoadImage" && matches!(n.lits.get("image"), Some(Input::Text(f)) if !f.is_empty())
-            })
+            && self.tab().graph.node(id).is_some_and(super::mask::takes_mask)
         {
             ui.add_space(8.0);
             if ui

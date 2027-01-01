@@ -510,6 +510,12 @@ impl App {
         let mut picked: Option<Act> = None;
         let mut socket: Option<(String, bool)> = None;
         let mut value_for: Option<String> = None;
+        // (for one that loads a file: another, and a mask for its image)
+        let one = self.tab().graph.node(ids[0]).filter(|_| !many);
+        let loads = one.and_then(|n| crate::editor::loads(&n.kind));
+        let masks = one.is_some_and(super::mask::takes_mask);
+        let connected = self.connected;
+        let (mut choose, mut paint) = (false, false);
         for (act, resp) in &popups {
             let popup = egui::Popup::menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
             match act {
@@ -559,6 +565,22 @@ impl App {
                 }
                 _ => {
                     popup.show(|ui| {
+                        if let Some(kind) = loads {
+                            let text = match kind {
+                                "audio" => "Choose Sound…",
+                                "video" => "Choose Video…",
+                                _ => "Choose Image…",
+                            };
+                            if ui.add_enabled(connected, egui::Button::new(text)).clicked() {
+                                choose = true;
+                                ui.close();
+                            }
+                            if masks && ui.add_enabled(connected, egui::Button::new("Paint mask…")).clicked() {
+                                paint = true;
+                                ui.close();
+                            }
+                            ui.separator();
+                        }
                         if ui
                             .add(
                                 egui::Button::new("Mute")
@@ -637,6 +659,13 @@ impl App {
                     });
                 }
             }
+        }
+        if choose {
+            self.shared.choose = Some(ids[0]);
+            ui.ctx().request_repaint();
+        }
+        if paint {
+            self.paint_mask(ids[0]);
         }
         if let Some(act) = clicked.or(picked) {
             match act {
