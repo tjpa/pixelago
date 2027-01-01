@@ -1,6 +1,7 @@
 //! A local engine the native app starts (from the command in Settings) and stops when it closes. Its output goes to
 //! `~/.config/pixelago/engine.log` (on Windows `%APPDATA%\pixelago\engine.log`), whose last lines explain an engine that ends early. Only an engine this app started
-//! is ever stopped.
+//! is ever stopped. It also ends when the app is killed or crashes, which stops nothing itself: the system sees to it (Linux, Windows), whatever
+//! the command is.
 
 use std::process::{Child, Command, Stdio};
 
@@ -9,6 +10,9 @@ pub struct Engine {
     log: std::path::PathBuf,
     /// the file the engine writes its reason into when it stops itself (`PIXELAGO_EXIT_REASON`)
     reason: std::path::PathBuf,
+    /// ends the engine once the app no longer holds it
+    #[cfg(windows)]
+    _job: Option<job::Job>,
 }
 
 /// What the engine is doing, as the app shows it.
@@ -39,7 +43,10 @@ impl Engine {
         let reason = dir.join("engine.reason");
         let _ = std::fs::remove_file(&reason);
         // (on Windows without a console window of its own: its output goes to the log)
-        let child = crate::dirs::no_window(&mut Command::new(program))
+        let mut c = Command::new(program);
+        #[cfg(target_os = "linux")]
+        end_with_app(&mut c);
+        let child = crate::dirs::no_window(&mut c)
             .args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .env("PIXELAGO_EXIT_REASON", &reason)
@@ -48,7 +55,13 @@ impl Engine {
             .stderr(err)
             .spawn()
             .map_err(|e| format!("cannot start {program}: {e}"))?;
-        Ok(Engine { child, log, reason })
+        Ok(Engine {
+            #[cfg(windows)]
+            _job: job::Job::of(&child),
+            child,
+            log,
+            reason,
+        })
     }
 
     pub fn state(&mut self) -> State {
@@ -118,6 +131,99 @@ impl Drop for Engine {
     }
 }
 
+/// Has the system end the program `c` starts when the thread that starts it ends, as when the app is killed. (Engines are started on
+/// the app's main thread, which lasts as long as the app.)
+#[cfg(target_os = "linux")]
+fn end_with_app(c: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let app = std::process::id() as libc::pid_t;
+    // SAFETY: between fork and exec, only calls that are safe there, and nothing is allocated
+    unsafe {
+        c.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // (the app ended just before: no signal comes any more)
+            if libc::getppid() != app {
+                return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+            }
+            Ok(())
+        });
+    }
+}
+
+/// A Windows job whose processes end when its last handle is closed, which Windows does for an app that is killed.
+#[cfg(windows)]
+mod job {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+
+    /// JOBOBJECT_EXTENDED_LIMIT_INFORMATION, with the basic limits and the I/O counters in it
+    #[repr(C)]
+    #[derive(Default)]
+    struct Limits {
+        per_process_time: i64,
+        per_job_time: i64,
+        flags: u32,
+        min_working_set: usize,
+        max_working_set: usize,
+        active_processes: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+        io: [u64; 6],
+        process_memory: usize,
+        job_memory: usize,
+        peak_process_memory: usize,
+        peak_job_memory: usize,
+    }
+    const EXTENDED_LIMITS: i32 = 9;
+    const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateJobObjectW(security: *const c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, size: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn CloseHandle(h: *mut c_void) -> i32;
+    }
+
+    pub struct Job(*mut c_void);
+
+    impl Job {
+        /// A job with `child` in it; None when Windows refuses (the engine then outlives an app that is killed).
+        pub fn of(child: &std::process::Child) -> Option<Job> {
+            let limits = Limits {
+                flags: KILL_ON_JOB_CLOSE,
+                ..Limits::default()
+            };
+            // SAFETY: the handles are the job's own and the child's, which is held; `limits` is as large as is said
+            unsafe {
+                let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if h.is_null() {
+                    return None;
+                }
+                let job = Job(h);
+                let size = size_of::<Limits>() as u32;
+                let ok = SetInformationJobObject(h, EXTENDED_LIMITS, (&raw const limits).cast(), size) != 0
+                    && AssignProcessToJobObject(h, child.as_raw_handle().cast()) != 0;
+                ok.then_some(job)
+            }
+        }
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: the handle is this job's, closed once
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    // (the size Windows checks it by)
+    #[cfg(target_pointer_width = "64")]
+    const _: () = assert!(size_of::<Limits>() == 144);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +266,18 @@ mod tests {
                 .err()
                 .is_some_and(|m| m.contains("/no/such/program"))
         );
+        // an engine whose app is killed ends too (for the system, the thread that started it is the app)
+        #[cfg(target_os = "linux")]
+        {
+            let t = std::thread::spawn(|| std::mem::ManuallyDrop::new(Engine::start("sleep 60").unwrap()));
+            let mut e = t.join().unwrap();
+            let ended = (0..250).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                matches!(e.state(), State::Ended(_))
+            });
+            e.stop();
+            assert!(ended, "the engine outlived its app");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }
