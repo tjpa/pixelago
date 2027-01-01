@@ -276,8 +276,39 @@ impl EGraph {
         g
     }
 
-    /// Shows the field `name` of node `id` as a socket, or as a widget again (dropping the wire into it).
+    /// Writes what the value node `from` holds into the field `name` of node `id`, which then keeps it once the wire
+    /// between them goes. A value node that is off feeds nothing, so the field keeps its own value.
+    pub fn take_value(&mut self, from: u32, id: u32, name: &str) {
+        let value = self
+            .node(from)
+            .filter(|n| is_value(&n.kind) && n.mode == Mode::Active)
+            .and_then(|n| n.lits.values().next().cloned());
+        if let (Some(value), Some(n)) = (value, self.node_mut(id)) {
+            n.lits.insert(name.to_string(), value);
+        }
+    }
+
+    /// The fields that nodes other than `gone` have from value nodes among `gone`: each a field again, with the value
+    /// it had from there.
+    pub fn free_fields(&mut self, gone: &[u32]) {
+        let fed: Vec<(u32, String)> = self
+            .wires
+            .iter()
+            .filter(|w| gone.contains(&w.from.0) && !gone.contains(&w.to.0))
+            .filter(|w| self.node(w.to.0).is_some_and(|n| sockets(&n.kind).contains(&w.to.1)))
+            .map(|w| w.to.clone())
+            .collect();
+        for (id, name) in fed {
+            self.set_socket(id, &name, false);
+        }
+    }
+
+    /// Shows the field `name` of node `id` as a socket, or as a widget again (dropping the wire into it, whose value it
+    /// keeps).
     pub fn set_socket(&mut self, id: u32, name: &str, on: bool) {
+        if !on && let Some(w) = self.wires.iter().find(|w| w.to.0 == id && w.to.1 == name) {
+            self.take_value(w.from.0, id, name);
+        }
         let Some(n) = self.node_mut(id) else { return };
         let mut f = sockets(&n.kind);
         if on {
@@ -291,14 +322,13 @@ impl EGraph {
         }
     }
 
-    /// A value node for the field `name` of node `id`, holding the field's value, left of the node and wired into the
-    /// field (shown as a socket). `width` is the new node's width. Answers its id.
-    pub fn make_value(&mut self, id: u32, name: &str, width: f32) -> Option<u32> {
+    /// A value node for the field `name` of node `id`, holding the field's value and wired into the field (shown as a
+    /// socket), its corner at `pos`. Answers its id.
+    pub fn make_value(&mut self, id: u32, name: &str, pos: egui::Pos2) -> Option<u32> {
         let n = self.node(id)?;
         // (a field of its family's type: the value node is shaped by that type's field)
         let base = base_kind(n.resolved.0.as_deref().unwrap_or(&n.kind)).to_string();
         let value = n.lits.get(name).cloned()?;
-        let pos = n.pos - egui::vec2(width + 60.0, 0.0);
         let new = self.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
         let mut lits = std::collections::BTreeMap::new();
         lits.insert(name.to_string(), value);
@@ -362,7 +392,7 @@ mod tests {
         let mut g = EGraph::default();
         let a = g.add("A", egui::Pos2::ZERO, &c);
         let b = g.add("B", egui::Pos2::ZERO, &c);
-        let v = g.make_value(a, "seed", 250.0).unwrap();
+        let v = g.make_value(a, "seed", egui::Pos2::ZERO).unwrap();
         g.connect_via((v, 0), (b, "seed".into()), vec![]);
         assert!(
             sockets(&g.node(b).unwrap().kind).contains("seed"),
@@ -380,7 +410,7 @@ mod tests {
         let mut g = EGraph::default();
         let a = g.add("A", egui::Pos2::ZERO, &c);
         let b = g.add("B", egui::Pos2::ZERO, &c);
-        let v = g.make_value(a, "seed", 250.0).unwrap();
+        let v = g.make_value(a, "seed", egui::Pos2::ZERO).unwrap();
         let mut names = HashMap::new();
         ensure(&mut c, &g, &mut names);
         assert!(
@@ -455,6 +485,38 @@ mod tests {
         g.set_socket(b, "seed", false);
         assert!(!g.wires.iter().any(|w| w.to.0 == b));
         assert_eq!(g.node(b).unwrap().kind, "B");
+    }
+
+    #[test]
+    fn a_field_is_back_with_its_value_when_its_value_node_goes() {
+        let c = cat();
+        let mut g = EGraph::default();
+        let a = g.add("A", egui::Pos2::ZERO, &c);
+        let b = g.add("B", egui::Pos2::ZERO, &c);
+        let v = g.make_value(a, "seed", egui::Pos2::ZERO).unwrap();
+        g.connect((v, 0), (b, "seed".into()));
+        g.node_mut(v).unwrap().lits.insert("seed".into(), Input::Num(42));
+        // a copy of the node without its value node has the field, too
+        let part = g.fragment(&[a], &c);
+        let part = EGraph::from_file(&serde_json::to_value(part).unwrap(), &c).unwrap();
+        assert_eq!(part.nodes[0].kind, "A");
+        assert_eq!(part.nodes[0].lits["seed"], Input::Num(42));
+        g.remove(&[v]);
+        for (id, kind) in [(a, "A"), (b, "B")] {
+            let n = g.node(id).unwrap();
+            assert_eq!(n.kind, kind, "a field again, not an empty socket");
+            assert_eq!(n.lits["seed"], Input::Num(42), "with the value it was fed");
+        }
+        assert!(g.wires.is_empty());
+        // one that is off fed nothing, so the field keeps its own; a field made a socket by hand stays one
+        let v = g.make_value(a, "seed", egui::Pos2::ZERO).unwrap();
+        g.set_socket(b, "seed", true);
+        let n = g.node_mut(v).unwrap();
+        n.lits.insert("seed".into(), Input::Num(7));
+        n.mode = Mode::Mute;
+        g.remove(&[v]);
+        assert_eq!(g.node(a).unwrap().lits["seed"], Input::Num(42));
+        assert!(sockets(&g.node(b).unwrap().kind).contains("seed"));
     }
 
     /// A text encoder's prompt with a wired twin, and a node making text on the twin's port.

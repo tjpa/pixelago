@@ -361,8 +361,10 @@ impl EGraph {
         self.wires.push(EWire { from, to, via });
     }
 
-    /// Removes nodes and every wire touching them (and dots no wire passes through any more).
+    /// Removes nodes and every wire touching them (and dots no wire passes through any more). A field that had its
+    /// value from one of them is a field again.
     pub fn remove(&mut self, ids: &[u32]) {
+        self.free_fields(ids);
         self.nodes.retain(|n| !ids.contains(&n.id));
         self.wires
             .retain(|w| !ids.contains(&w.from.0) && !ids.contains(&w.to.0));
@@ -493,8 +495,12 @@ impl EGraph {
             .cloned()
             .collect();
         let used: std::collections::BTreeSet<u32> = wires.iter().flat_map(|w| w.via.iter().copied()).collect();
+        // (a field whose value node stays behind is a field with its value)
+        let mut all = self.clone();
+        let rest: Vec<u32> = self.nodes.iter().map(|n| n.id).filter(|id| !ids.contains(id)).collect();
+        all.free_fields(&rest);
         EGraph {
-            nodes: self.nodes.iter().filter(|n| ids.contains(&n.id)).cloned().collect(),
+            nodes: all.nodes.into_iter().filter(|n| ids.contains(&n.id)).collect(),
             wires,
             reroutes: self.reroutes.iter().filter(|r| used.contains(&r.id)).cloned().collect(),
             groups: vec![],

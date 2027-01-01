@@ -577,8 +577,13 @@ pub fn dot(ui: &mut egui::Ui, color: Color32, r: f32) {
 
 /// A selectable button (a toggle, a choice) that keeps its size and place on hover: no border in any state, its fill
 /// alone showing hover and selection. (egui gives an unselected one a 1 px border on hover, and the border counts in
-/// its size, so it grew and its text moved a pixel.)
+/// its size, so it grew and its text moved a pixel.) Selected, its text is the strongest ink: egui's own is the accent,
+/// which is hard to read on a fill of the accent.
 pub fn selectable<'a>(selected: bool, atoms: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
+    let mut atoms = atoms.into_atoms();
+    if selected {
+        atoms.map_texts(|t| t.color(text()));
+    }
     egui::Button::selectable(selected, atoms).stroke(Stroke::NONE)
 }
 

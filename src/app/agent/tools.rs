@@ -634,9 +634,11 @@ impl App {
 }
 
 fn set_lit(g: &mut crate::editor::EGraph, id: u32, name: &str, v: Input) {
+    // (a value replaces a wire into the same input, as the canvas does: a field again if it was shown as a socket)
+    if g.wires.iter().any(|w| w.to.0 == id && w.to.1 == name) {
+        g.set_socket(id, name, false);
+    }
     if let Some(n) = g.node_mut(id) {
         n.lits.insert(name.to_string(), v);
     }
-    // (a value replaces a wire into the same input, as the canvas does)
-    g.wires.retain(|w| !(w.to.0 == id && w.to.1 == name));
 }

@@ -533,6 +533,40 @@ impl App {
         at
     }
 
+    /// Where a value node for a field goes: 60 px left of its node, its socket level with the field's, or as far below
+    /// that as it takes to cover no other node.
+    fn value_spot(&self, id: u32, name: &str) -> egui::Pos2 {
+        use crate::editor::{HEADER_H, NODE_W, TOP_PAD, VALUE_H};
+        let t = self.tab();
+        let Some(n) = t.graph.node(id) else {
+            return egui::Pos2::ZERO;
+        };
+        let spec = n.spec(&self.cat);
+        let lay = t.canvas.lay(n, spec);
+        // (the field's row, or its socket's if it is shown as one)
+        let place = spec.and_then(|s| s.inputs.iter().position(|i| i.name == name));
+        let value = |k: usize| lay.values.iter().find(|v| v.0 == k).map(|v| v.1 + VALUE_H / 2.0);
+        let socket = |k: usize| lay.wires.iter().find(|w| w.0 == k).map(|w| w.1);
+        let first = HEADER_H + TOP_PAD + VALUE_H / 2.0;
+        let row = place.and_then(|k| value(k).or_else(|| socket(k))).unwrap_or(first);
+        let mut at = n.pos + vec2(-NODE_W - 60.0, (row - first).round());
+        // (a head, its output's row and its field's)
+        let size = vec2(NODE_W, HEADER_H + TOP_PAD + 2.0 * VALUE_H + 8.0);
+        let others: Vec<egui::Rect> = t
+            .graph
+            .nodes
+            .iter()
+            .map(|n| egui::Rect::from_min_size(n.pos, t.canvas.size(n, &self.cat)))
+            .collect();
+        while others
+            .iter()
+            .any(|o| egui::Rect::from_min_size(at, size).expand(10.0).intersects(*o))
+        {
+            at.y += 10.0;
+        }
+        at
+    }
+
     /// Shows an RGBA picture on a node (and keeps its texture). `full`: the size of the image it is, said under it
     /// (none for a preview).
     fn picture(&mut self, ctx: &egui::Context, node: u32, size: [usize; 2], rgba: &[u8], full: Option<[u32; 2]>) {
@@ -1000,8 +1034,10 @@ impl App {
                 self.set_status(&format!("Did not add the template {name}."), false);
             }
             // a field's socket double-clicked: a value node for it
-            if let Some((id, name)) = self.tab_mut().canvas.make_value.take()
-                && let Some(v) = self.tab_mut().graph.make_value(id, &name, crate::editor::NODE_W)
+            let wanted = self.tab_mut().canvas.make_value.take();
+            let spot = wanted.map(|(id, name)| (self.value_spot(id, &name), id, name));
+            if let Some((at, id, name)) = spot
+                && let Some(v) = self.tab_mut().graph.make_value(id, &name, at)
             {
                 crate::editor::values::ensure(&mut self.cat, &self.tabs[self.cur].graph, &mut self.shared.port_names);
                 self.tab_mut().canvas.selected = [v].into_iter().collect();

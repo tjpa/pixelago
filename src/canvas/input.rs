@@ -84,6 +84,7 @@ impl Canvas {
                         if g.node(id)
                             .is_some_and(|n| crate::editor::values::sockets(&n.kind).contains(&name))
                         {
+                            g.take_value(w.from.0, id, &name);
                             self.unplugged = Some((id, name.clone()));
                         }
                         Drag::Wire {
