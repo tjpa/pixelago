@@ -384,7 +384,7 @@ fn toolbar(ui: &mut egui::Ui, m: &mut MaskEditor) -> Asked {
         } else {
             "Save the image with no mask as a new file in the input folder, for this node"
         };
-        match Answers::new("Save").tip(tip).inline(ui) {
+        match Answers::new("Save").tip(tip).holds_tools().inline(ui) {
             Some(Answer::Main) => asked = Asked::Save,
             Some(_) => asked = Asked::Close,
             None => {}

@@ -30,6 +30,7 @@ pub struct Answers<'a> {
     other_tip: &'a str,
     busy: Option<&'a str>,
     holds_text: bool,
+    holds_tools: bool,
 }
 
 impl<'a> Answers<'a> {
@@ -109,6 +110,12 @@ impl<'a> Answers<'a> {
         self
     }
 
+    /// Its fields are settings of a tool: Enter in one only ends the typing there.
+    pub fn holds_tools(mut self) -> Self {
+        self.holds_tools = true;
+        self
+    }
+
     /// Something is under way, which is said at the left.
     pub fn busy(mut self, text: Option<&'a str>) -> Self {
         self.busy = text;
@@ -178,7 +185,8 @@ impl<'a> Answers<'a> {
         // button, keeps it)
         let focus = ctx.memory(|m| m.focused());
         let from_field = has_keys && s.mine && focus.is_none();
-        let enter = s.enter || (from_field && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)));
+        let enter = s.enter
+            || (from_field && !self.holds_tools && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)));
         let escape = s.escape && !(self.holds_text && s.typing);
         s.last = Some(me);
         s.typing = focus.is_some();
@@ -305,6 +313,9 @@ mod tests {
         let text = || Answers::new("Send").holds_text();
         assert_eq!(press(text, Some(true), Key::Escape).0, None, "only the field is left");
         assert_eq!(press(text, None, Key::Escape).0, Some(Answer::Cancel));
+        let tools = || Answers::new("Save").holds_tools();
+        assert_eq!(press(tools, Some(false), Key::Enter).0, None, "a size that was typed");
+        assert_eq!(press(tools, None, Key::Enter).0, Some(Answer::Main));
         assert_eq!(press(|| Answers::only("Hide"), None, Key::Enter).0, None);
     }
 }
