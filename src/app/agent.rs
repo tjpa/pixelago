@@ -249,7 +249,13 @@ impl App {
     pub(super) fn agent_msg(&mut self, now: f64, m: ServerMsg, _re: Option<u64>) {
         let Some(a) = &mut self.agent.asking else { return };
         match m {
-            ServerMsg::Queued { job, .. } => a.job = Some(job),
+            ServerMsg::Queued { job, .. } => {
+                a.job = Some(job);
+                // (Stop was asked before the job had a number)
+                if self.agent.stopping {
+                    self.agent_cancel(job);
+                }
+            }
             ServerMsg::ChatDelta { thinking, text, .. } => {
                 if thinking {
                     a.thinking.push_str(&text);
@@ -301,6 +307,7 @@ impl App {
                     .log
                     .push(Entry::Note(format!("The model failed: {error}"), true));
                 self.agent.calls.clear();
+                self.agent.stopping = false;
             }
             ServerMsg::Error { message, .. } => {
                 self.agent.asking = None;
@@ -308,6 +315,7 @@ impl App {
                     .log
                     .push(Entry::Note(format!("The engine refused: {message}"), true));
                 self.agent.calls.clear();
+                self.agent.stopping = false;
             }
             ServerMsg::Interrupted { .. } | ServerMsg::Cancelled { .. } => {
                 // (what it had written stays shown)
@@ -339,7 +347,18 @@ impl App {
                 });
                 self.agent_result(r.to_string(), Vec::new(), now);
             }
-            ServerMsg::Queued { job, .. } if re == Some(w.sent) => w.job = Some(*job),
+            ServerMsg::Queued { job, .. } if re == Some(w.sent) => {
+                w.job = Some(*job);
+                if self.agent.stopping {
+                    self.agent_cancel(*job);
+                }
+            }
+            // (the engine took no job: nothing more comes)
+            ServerMsg::Error { message, .. } if re == Some(w.sent) => {
+                self.agent.run = None;
+                let r = serde_json::json!({"outcome": "failed", "error": message, "node": null});
+                self.agent_result(r.to_string(), Vec::new(), now);
+            }
             _ if m.job().is_none() || m.job() != w.job => {}
             ServerMsg::Text { node, text, .. } => {
                 w.texts.insert(*node, text.clone());
@@ -545,9 +564,18 @@ impl App {
             self.agent_result(r#"{"error": "the user did not confirm"}"#.into(), Vec::new(), now);
             return;
         }
-        if let (Some(j), Some(c)) = (job, &mut self.conn) {
+        // (a job with no number yet is stopped once it has one)
+        if self.agent.busy() && !self.agent.stopping {
             self.agent.stopping = true;
-            c.send(&ClientMsg::Cancel { job: j });
+            if let Some(j) = job {
+                self.agent_cancel(j);
+            }
+        }
+    }
+
+    fn agent_cancel(&mut self, job: u64) {
+        if let Some(c) = &mut self.conn {
+            c.send(&ClientMsg::Cancel { job });
         }
     }
 
@@ -804,6 +832,36 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A run the engine takes no job for ends the call that waits for it, and Stop is kept until the job has a number.
+    #[test]
+    fn a_refused_run_and_an_early_stop_end_the_turn() {
+        use crate::app::{Test, shell::Shell};
+        let mut a = App::with(
+            Shell::with(crate::settings::Settings::default()),
+            "ws://127.0.0.1:1".into(),
+            Test::default(),
+        );
+        a.agent.run = Some(RunWatch::new(5));
+        let no = ServerMsg::Error {
+            message: "no".into(),
+            code: None,
+        };
+        a.agent_watch(&no, Some(4), 0.0);
+        assert!(a.agent.run.is_some());
+        a.agent_watch(&no, Some(5), 0.0);
+        assert!(a.agent.run.is_none());
+        assert_eq!(
+            a.agent.msgs.last().unwrap().content,
+            r#"{"error":"no","node":null,"outcome":"failed"}"#
+        );
+        a.agent.run = Some(RunWatch::new(6));
+        a.agent_stop(0.0);
+        assert!(a.agent.stopping && a.agent.run.is_some());
+        a.agent_watch(&ServerMsg::Queued { job: 7, ahead: 0 }, Some(6), 0.0);
+        a.agent_watch(&ServerMsg::Cancelled { job: 7 }, None, 0.0);
+        assert!(!a.agent.busy() && !a.agent.stopping);
+    }
 
     /// Bold and code spans lose their marks and keep their text; a mark left open runs to the end.
     #[test]
