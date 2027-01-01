@@ -99,16 +99,6 @@ impl Gallery {
 }
 
 impl App {
-    /// An output image at full size, shown in the Image tab when it comes.
-    pub(super) fn open_output_image(&mut self, name: &str) {
-        self.gallery.wanted = Some(("output".into(), name.to_string()));
-        self.gallery
-            .requested
-            .remove(&("output".to_string(), name.to_string(), 0));
-        self.request_image("output", name, 0);
-        self.set_status(&format!("Opening {name}…"), false);
-    }
-
     /// An image at full size, asked for again even if it was before (it is not kept: whoever asked takes it).
     pub(super) fn request_full_image(&mut self, folder: &str, name: &str) {
         self.gallery
@@ -152,6 +142,7 @@ impl App {
         let color = super::texture_image(ctx, size, rgb.as_raw());
         if max == 0 && self.gallery.wanted.as_ref() == Some(&(folder.clone(), name.clone())) {
             self.gallery.wanted = None;
+            self.say_opened(&name);
             let tex = ctx.load_texture(format!("{folder}/{name}"), color, TextureOptions::LINEAR);
             self.tab_mut().image = Some((tex, size, format!("{folder}/{name}")));
             self.tab_mut().image_png = Some((name, png.into()));
@@ -300,7 +291,7 @@ impl App {
             self.request_image("output", &name, THUMB);
         }
         if let Some(name) = open {
-            self.open_output_image(&name);
+            self.open_image("output", &name);
         }
     }
 

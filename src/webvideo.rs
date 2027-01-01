@@ -41,7 +41,8 @@ export function pixelago_video_show(bytes, type, say) {
   box.style.cssText = 'position:fixed;display:flex;align-items:center;justify-content:center;pointer-events:none';
   const v = document.createElement('video');
   video = v;
-  v.style.cssText = 'max-width:100%;max-height:100%;pointer-events:auto;outline:none;background:#000';
+  // (not quite opaque, so that Chrome draws it with the page: a video on a layer of its own leaves a gap over it)
+  v.style.cssText = 'max-width:100%;max-height:100%;pointer-events:auto;outline:none;background:#000;opacity:.999';
   v.controls = true;
   v.loop = true;
   v.playsInline = true;

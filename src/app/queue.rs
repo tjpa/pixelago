@@ -905,7 +905,7 @@ impl App {
         if let Some(name) = show {
             match pixelago_protocol::file_kind(&name) {
                 Some("video" | "audio" | "text") => self.view_file("output", &name),
-                _ => self.open_output_image(&name),
+                _ => self.open_image("output", &name),
             }
         }
     }

@@ -526,4 +526,21 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_picture_opened_by_name_says_so_once_it_is_here() {
+        let (ctx, mut a) = (egui::Context::default(), app());
+        let mut png = Vec::new();
+        image::RgbaImage::new(2, 2)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        for (said, then) in [("Opening a.png…", "Opened a.png."), ("Queued.", "Queued.")] {
+            a.open_image("output", "sub/a.png");
+            assert_eq!(a.tab().status, "Opening a.png…");
+            a.set_status(said, false);
+            a.on_image_data(&ctx, "output".into(), "sub/a.png".into(), 0, png.clone());
+            assert!(a.tab().image.is_some());
+            assert_eq!(a.tab().status, then);
+        }
+    }
 }

@@ -276,6 +276,10 @@ pub fn base_of(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, b)| b)
 }
 
+fn opening(name: &str) -> String {
+    format!("Opening {}…", base_of(name))
+}
+
 fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_string()
@@ -2496,7 +2500,14 @@ impl App {
     pub(super) fn open_image(&mut self, folder: &str, name: &str) {
         self.gallery.wanted = Some((folder.into(), name.to_string()));
         self.request_full_image(folder, name);
-        self.set_status(&format!("Opening {}…", base_of(name)), false);
+        self.set_status(&opening(name), false);
+    }
+
+    /// The picture `name` is shown: the tab that said it was being opened says so, unless it says something else by now.
+    pub(super) fn say_opened(&mut self, name: &str) {
+        for t in self.tabs.iter_mut().filter(|t| t.status == opening(name)) {
+            t.status = format!("Opened {}.", base_of(name));
+        }
     }
 
     /// A move or rename: of models that saved workflows name, asked first whether those follow; else sent.
