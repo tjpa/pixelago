@@ -1561,6 +1561,51 @@ mod tests {
         assert_eq!(a.tab().graph.nodes.len(), 4);
     }
 
+    /// A picture dropped where there is no room beside the nodes goes out of sight, so the view moves to it, no further
+    /// than that takes; one that is seen where it lands moves nothing.
+    #[test]
+    fn a_dropped_pictures_node_is_brought_into_view() {
+        let ctx = &egui::Context::default();
+        let mut a = app();
+        let catalog: Vec<pixelago_protocol::NodeTypeSpec> = serde_json::from_str(
+            r#"[{"type":"LoadImage","title":"Load image","output":false,"outputs":[],"inputs":[{"name":"image","kind":"text","ui":{"image":true}}]}]"#,
+        )
+        .unwrap();
+        a.take_catalog(catalog);
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+        // (the view is 800 by 600 before it was drawn, and the run bar is over its top)
+        let seen = |a: &App| {
+            let c = &a.tab().canvas;
+            // (`to_canvas` is where a node dropped there has its corner)
+            let half = egui::vec2(crate::editor::NODE_W / 2.0, 20.0);
+            egui::Rect::from_min_max(
+                c.to_canvas(egui::pos2(0.0, 46.0)) + half,
+                c.to_canvas(egui::pos2(800.0, 600.0)) + half,
+            )
+        };
+        let last = |a: &App| {
+            let t = a.tab();
+            let n = t.graph.nodes.last().unwrap();
+            egui::Rect::from_min_size(n.pos, t.canvas.size(n, &a.cat))
+        };
+        let at_first = seen(&a);
+        a.open_file(ctx, "a.png", png.clone(), Some(egui::pos2(300.0, 90.0)));
+        assert_eq!(seen(&a), at_first);
+        assert!(at_first.contains_rect(last(&a)));
+        // the next ones go beside it, each further right, and the last is always seen
+        for k in 2..5 {
+            a.open_file(ctx, "b.png", png.clone(), Some(egui::pos2(300.0, 90.0)));
+            assert_eq!(a.tab().graph.nodes.len(), k);
+            assert!(seen(&a).contains_rect(last(&a)), "{:?} in {:?}", last(&a), seen(&a));
+        }
+        assert!(seen(&a).min.x > at_first.min.x && seen(&a).min.y == at_first.min.y);
+        assert_eq!(seen(&a).size(), at_first.size(), "the zoom stays");
+    }
+
     /// A file dropped or chosen that is no workflow opens no tab; the card at the top says so plainly, offers no
     /// report, and the console keeps what the reader said. Another program's JSON, or no JSON at all, is not a
     /// Pixelago workflow; one with Pixelago's mark that does not read is a damaged one.

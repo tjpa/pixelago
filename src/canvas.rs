@@ -731,6 +731,8 @@ impl Placing {
 
 /// Room a fit leaves at the canvas's top, for the run bar floating there.
 const FIT_TOP: f32 = 46.0;
+/// How far from the view's edges a node is that was brought into view.
+const REVEAL_EDGE: f32 = 16.0;
 
 /// Seconds the canvas must keep its size after a fit before the fit is done with.
 const SETTLE_FIT: f64 = 0.5;
@@ -1595,7 +1597,31 @@ impl Canvas {
             .retain(|_, s| !matches!(s, NodeStatus::Queued | NodeStatus::Running));
     }
 
-    /// Fits every node in view.
+    /// Moves the view just as far as it takes to show all of the node `id` at the zoom there is, with the room its picture
+    /// may take when it comes. One larger than the view shows its top left corner.
+    pub fn reveal(&mut self, g: &EGraph, cat: &Catalog, id: u32) {
+        let Some(n) = g.node(id) else { return };
+        let spec = n.spec(cat);
+        let mut size = self.size(n, cat);
+        size.y = size
+            .y
+            .max(crate::editor::node_height(spec) + crate::editor::picture_room(spec));
+        let rect = self.last_rect;
+        let node = Rect::from_min_size(self.screen(rect, n.pos), size * self.zoom);
+        let room = rect.with_min_y(rect.min.y + FIT_TOP).shrink(REVEAL_EDGE);
+        let way = |from: f32, to: f32, low: f32, high: f32| {
+            if from < low || to - from > high - low {
+                low - from
+            } else {
+                (high - to).min(0.0)
+            }
+        };
+        self.pan += vec2(
+            way(node.min.x, node.max.x, room.min.x, room.max.x),
+            way(node.min.y, node.max.y, room.min.y, room.max.y),
+        );
+    }
+
     /// Selects the node `id` alone and centres the view on it (zoomed in to 100% if it was far out).
     pub fn show_node(&mut self, g: &EGraph, cat: &Catalog, id: u32) {
         let Some(n) = g.node(id) else { return };
@@ -1610,6 +1636,7 @@ impl Canvas {
         self.pan = room.center() - rect.min - c.to_vec2() * self.zoom;
     }
 
+    /// Fits every node in view.
     fn fit(&mut self, rect: Rect, g: &EGraph, cat: &Catalog) {
         if g.nodes.is_empty() {
             return;

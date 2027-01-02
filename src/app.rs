@@ -799,6 +799,11 @@ impl App {
                 }
             };
             self.drops.took.push((self.here(), node, target.is_none()));
+            // (it may have gone where it covers nothing, out of sight)
+            if target.is_none() {
+                let tab = &mut self.tabs[self.cur];
+                tab.canvas.reveal(&tab.graph, &self.cat, node);
+            }
             let rgba = img.map(|i| i.to_rgba8());
             let shown = rgba
                 .as_ref()

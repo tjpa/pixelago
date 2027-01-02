@@ -2625,7 +2625,10 @@ impl App {
                 };
                 let spot = spot.unwrap_or(self.tab().canvas.center());
                 let spot = self.free_spot(spot, &kind);
-                let id = self.tabs[self.cur].graph.add(&kind, spot, &self.cat);
+                let tab = &mut self.tabs[self.cur];
+                let id = tab.graph.add(&kind, spot, &self.cat);
+                // (it may have gone where it covers nothing, out of sight)
+                tab.canvas.reveal(&tab.graph, &self.cat, id);
                 (id, input)
             }
         };
