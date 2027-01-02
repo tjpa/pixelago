@@ -237,6 +237,23 @@ impl App {
     }
 }
 
+/// Hands the pictures made in a frame that is not drawn to the graphics card, and lets go of those dropped: only a
+/// drawn frame does so by itself, and what was made in any other would stay blank.
+pub(super) fn keep_textures(ctx: &egui::Context, frame: &eframe::Frame) {
+    let Some(gpu) = frame.wgpu_render_state() else { return };
+    let delta = ctx.tex_manager().write().take_delta();
+    if delta.is_empty() {
+        return;
+    }
+    let mut renderer = gpu.renderer.write();
+    for (id, image) in &delta.set {
+        renderer.update_texture(&gpu.device, &gpu.queue, *id, image);
+    }
+    for id in &delta.free {
+        renderer.free_texture(id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

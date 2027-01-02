@@ -364,29 +364,8 @@ impl App {
         });
     }
 
-    /// Once a frame: reconnect when due, watch a local engine, note the renderer, the Settings shortcut and window.
-    pub(super) fn shell_frame(&mut self, ctx: &egui::Context, now: f64, frame: &eframe::Frame) {
-        #[cfg(not(target_arch = "wasm32"))]
-        self.track_window(ctx);
-        if self.shell.renderer.is_empty() {
-            self.shell.renderer = match frame.wgpu_render_state() {
-                Some(rs) => {
-                    let info = rs.adapter.get_info();
-                    self.shell.gpu = (info.name.clone(), info.driver_info.clone());
-                    let backend = match info.backend {
-                        eframe::egui_wgpu::wgpu::Backend::BrowserWebGpu => "WebGPU".to_string(),
-                        eframe::egui_wgpu::wgpu::Backend::Gl if cfg!(target_arch = "wasm32") => "WebGL2".to_string(),
-                        b => format!("{b:?}"),
-                    };
-                    if info.name.is_empty() {
-                        backend
-                    } else {
-                        format!("{backend} · {}", info.name)
-                    }
-                }
-                None => "unknown".into(),
-            };
-        }
+    /// An engine this app started that ended, and a lost connection's next try.
+    pub(super) fn watch_engine(&mut self, ctx: &egui::Context, now: f64) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(e) = &mut self.shell.local
             && let crate::engine_proc::State::Ended(why) = e.state()
@@ -421,6 +400,31 @@ impl App {
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
             }
+        }
+    }
+
+    /// Once a frame: reconnect when due, watch a local engine, note the renderer, the Settings shortcut and window.
+    pub(super) fn shell_frame(&mut self, ctx: &egui::Context, now: f64, frame: &eframe::Frame) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.track_window(ctx);
+        if self.shell.renderer.is_empty() {
+            self.shell.renderer = match frame.wgpu_render_state() {
+                Some(rs) => {
+                    let info = rs.adapter.get_info();
+                    self.shell.gpu = (info.name.clone(), info.driver_info.clone());
+                    let backend = match info.backend {
+                        eframe::egui_wgpu::wgpu::Backend::BrowserWebGpu => "WebGPU".to_string(),
+                        eframe::egui_wgpu::wgpu::Backend::Gl if cfg!(target_arch = "wasm32") => "WebGL2".to_string(),
+                        b => format!("{b:?}"),
+                    };
+                    if info.name.is_empty() {
+                        backend
+                    } else {
+                        format!("{backend} · {}", info.name)
+                    }
+                }
+                None => "unknown".into(),
+            };
         }
         if ctx.input_mut(|i| crate::keys::pressed(i, crate::keys::Action::Prefs)) {
             self.shell.open = !self.shell.open;

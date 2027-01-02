@@ -50,8 +50,9 @@ kept, and you can go back to it in **Preferences > About**.
 ## Removing it
 
 Delete the `Pixelago` folder and the `.pixelago-previous` folder beside it, if there is one. To remove your workflows,
-settings and the downloaded libraries too, delete `%LOCALAPPDATA%\pixelago` and `%APPDATA%\pixelago`. Your images and
-model files stay where they are.
+settings and the downloaded libraries too, delete `%LOCALAPPDATA%\pixelago` and `%APPDATA%\pixelago`. Pixelago's name
+and icon for notifications are in the registry, under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\Pixelago`.
+Your images and model files stay where they are.
 
 ## If something goes wrong
 

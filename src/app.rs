@@ -1123,6 +1123,42 @@ impl App {
     }
 }
 
+/// What a frame does besides drawing, also while the window is minimised.
+impl App {
+    /// What the engine sent, and what follows from it for the workflow shown.
+    fn hear(&mut self, ctx: &egui::Context, now: f64) {
+        self.handle(ctx, now);
+        self.watch_link(ctx, now);
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.test.gpu_fail) {
+            self.test_gpu_fail(ctx);
+        }
+        // (errors from the graphics card since the last frame: pictures freed, and made again)
+        self.gpu_frame(ctx, now);
+        // (gallery and history thumbnails out of view for longest go past a limit: see gallery::KEEP)
+        self.trim_thumbs();
+        // a field's wired twin wired or not (`values::twin`), the generic nodes' families, then the editor's own types
+        // (value nodes, fields as sockets) the graph needs
+        crate::editor::values::sync_twins(&mut self.tabs[self.cur].graph, &self.cat);
+        self.resolve_nodes();
+        crate::editor::values::ensure(&mut self.cat, &self.tabs[self.cur].graph, &mut self.shared.port_names);
+    }
+
+    /// What goes on by itself: the workflow checked, run modes, files asked for and sent, the engine looked after.
+    fn work(&mut self, ctx: &egui::Context, now: f64) {
+        self.track_history(ctx, now);
+        self.vars_frame(ctx, now);
+        self.live_frame(ctx, now);
+        self.run_mode_frame(ctx, now);
+        self.models_frame(ctx, now);
+        self.input_pictures();
+        self.ask_files(false);
+        self.transfers_frame(ctx, now);
+        self.watch_engine(ctx, now);
+        self.console_frame(now);
+    }
+}
+
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.release_after_move(ctx, raw_input);
@@ -1147,6 +1183,19 @@ impl eframe::App for App {
         }
     }
 
+    /// While the window is minimised nothing is drawn and `ui` is not called. The engine is heard all the same: a run's
+    /// end is told of, the next of a repeated one starts, files go on being sent, a lost connection is made anew.
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if ctx.input(|i| i.viewport().visible()) != Some(false) {
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        self.hear(ctx, now);
+        self.work(ctx, now);
+        self.write_session(Some(ctx), now, false);
+        gpu::keep_textures(ctx, frame);
+    }
+
     fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
         if self.viewer.is_none() {
@@ -1154,21 +1203,7 @@ impl eframe::App for App {
         }
         let now = ctx.input(|i| i.time);
         self.stats.frame(now, frame.info().cpu_usage);
-        self.handle(ctx, now);
-        self.watch_link(ctx, now);
-        #[cfg(not(target_arch = "wasm32"))]
-        if std::mem::take(&mut self.test.gpu_fail) {
-            self.test_gpu_fail(ctx);
-        }
-        // (errors from the graphics card since the last frame: pictures freed, and made again)
-        self.gpu_frame(ctx, now);
-        // (gallery and history thumbnails out of view for longest go past a limit: see gallery::KEEP)
-        self.trim_thumbs();
-        // a field's wired twin wired or not (`values::twin`), the generic nodes' families, then the editor's own types
-        // (value nodes, fields as sockets) the graph needs
-        crate::editor::values::sync_twins(&mut self.tabs[self.cur].graph, &self.cat);
-        self.resolve_nodes();
-        crate::editor::values::ensure(&mut self.cat, &self.tabs[self.cur].graph, &mut self.shared.port_names);
+        self.hear(ctx, now);
         self.dropped(ctx);
         #[cfg(target_arch = "wasm32")]
         self.browser_files(ctx);
@@ -1176,16 +1211,9 @@ impl eframe::App for App {
         if self.mask_editor.is_none() {
             self.shortcuts(ctx);
         }
-        self.track_history(ctx, now);
-        self.vars_frame(ctx, now);
-        self.live_frame(ctx, now);
-        self.run_mode_frame(ctx, now);
-        self.models_frame(ctx, now);
-        self.input_pictures();
-        self.ask_files(false);
+        self.work(ctx, now);
         self.file_windows(ctx);
         self.file_manager_windows(ctx);
-        self.transfers_frame(ctx, now);
         self.player_frame(ctx);
         self.fetch_window(ctx);
         self.menu_windows(ctx);
@@ -1194,7 +1222,6 @@ impl eframe::App for App {
         self.agent_eval_frame(ctx, now);
         self.bench_frame(ctx, frame);
         self.shell_frame(ctx, now, frame);
-        self.console_frame(now);
         self.window_edges(ctx);
         self.tab_keys(ctx);
         self.write_session(Some(ctx), now, false);

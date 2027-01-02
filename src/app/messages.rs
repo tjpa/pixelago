@@ -758,6 +758,7 @@ impl App {
                 Ok(ms) => {
                     let secs = ms as f64 / 1000.0;
                     crate::notify::send(
+                        ctx,
                         &format!("{name} is done"),
                         &if secs < 10.0 {
                             format!("Finished in {secs:.2} s.")
@@ -766,7 +767,7 @@ impl App {
                         },
                     )
                 }
-                Err(e) => crate::notify::send(&format!("{name} failed"), &e),
+                Err(e) => crate::notify::send(ctx, &format!("{name} failed"), &e),
             }
         }
         // (a test run: after its last job)
