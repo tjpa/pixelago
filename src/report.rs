@@ -66,9 +66,16 @@ pub fn scrub(text: &str, home: Option<&str>) -> String {
 
 /// The system's name (`PRETTY_NAME` from os-release), its desktop and session type.
 fn system() -> (String, String) {
-    let os = if cfg!(windows) {
-        "Windows".to_string()
-    } else {
+    #[cfg(windows)]
+    let os = {
+        let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        windows_name(
+            &registry_text(key, "CurrentBuild"),
+            &registry_text(key, "DisplayVersion"),
+        )
+    };
+    #[cfg(not(windows))]
+    let os = {
         std::fs::read_to_string("/etc/os-release")
             .ok()
             .and_then(|t| {
@@ -84,6 +91,60 @@ fn system() -> (String, String) {
         _ => String::new(),
     };
     (os, desktop)
+}
+
+/// Windows by its build: 11 still calls itself 10 in the registry.
+#[cfg(any(windows, test))]
+fn windows_name(build: &str, version: &str) -> String {
+    let Ok(n) = build.parse::<u32>() else {
+        return "Windows".into();
+    };
+    let name = if n >= 22000 { "Windows 11" } else { "Windows 10" };
+    match version {
+        "" => format!("{name} (build {build})"),
+        v => format!("{name} {v} (build {build})"),
+    }
+}
+
+/// A text from the registry's part for the whole computer; empty when there is none.
+#[cfg(windows)]
+fn registry_text(key: &str, name: &str) -> String {
+    use std::ffi::c_void;
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegGetValueW(
+            root: *mut c_void,
+            key: *const u16,
+            name: *const u16,
+            kinds: u32,
+            kind: *mut u32,
+            out: *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+    }
+    const LOCAL_MACHINE: usize = 0x8000_0002u32 as i32 as isize as usize;
+    const TEXT_ONLY: u32 = 2;
+    let wide = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (wide(key), wide(name));
+    let mut out = [0u16; 256];
+    let mut size = size_of_val(&out) as u32;
+    // SAFETY: both names end with a zero, and `size` is the room in `out`, in bytes
+    let status = unsafe {
+        RegGetValueW(
+            LOCAL_MACHINE as *mut c_void,
+            key.as_ptr(),
+            name.as_ptr(),
+            TEXT_ONLY,
+            std::ptr::null_mut(),
+            out.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if status != 0 {
+        return String::new();
+    }
+    let len = out.iter().position(|&c| c == 0).unwrap_or(out.len());
+    String::from_utf16_lossy(&out[..len])
 }
 
 /// The report for `f`, with the person's `note` (sent as written), as JSON.
@@ -168,6 +229,15 @@ impl Send {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_is_named_by_its_build() {
+        assert_eq!(windows_name("26100", "24H2"), "Windows 11 24H2 (build 26100)");
+        assert_eq!(windows_name("19045", ""), "Windows 10 (build 19045)");
+        assert_eq!(windows_name("", ""), "Windows");
+        #[cfg(windows)]
+        assert!(system().0.contains("(build "), "{}", system().0);
+    }
 
     #[test]
     fn home_and_model_names_are_scrubbed() {

@@ -72,9 +72,9 @@ impl Engine {
         }
     }
 
-    /// Why the engine stopped, in a sentence: the reason it wrote as it stopped itself (`engine.reason`); failing that
-    /// (an engine from before, or one that crashed), the last thing it said in its log, without its program name; only
-    /// the exit status when it said nothing.
+    /// Why the engine stopped, in a sentence: the reason it wrote as it stopped itself (`engine.reason`), or the error its
+    /// log ends with. Failing both (it crashed, or something else ended it) the log's last line is told as no more than
+    /// that, for it may be of a run that went well; only the exit status when the log is empty.
     fn why_ended(&self, status: std::process::ExitStatus) -> String {
         // killed by the system: on Linux, nearly always for want of memory (RAM), and the engine had no chance to say
         #[cfg(unix)]
@@ -92,23 +92,18 @@ impl Engine {
             return format!("The engine stopped: {why}");
         }
         let text = std::fs::read_to_string(&self.log).unwrap_or_default();
-        let said = text
+        let last = text
             .lines()
             .rev()
             .map(str::trim)
-            .find(|l| !l.is_empty() && !l.contains("listening on"))
-            .map(|l| {
-                l.trim_start_matches("pixelago-server:")
-                    .trim()
-                    .trim_start_matches("error:")
-                    .trim()
-                    .trim_start_matches("CUDA:")
-                    .trim()
-                    .to_string()
-            });
-        match said {
-            Some(why) => format!("The engine stopped: {why}"),
-            None => format!("The engine stopped ({status}) without saying why."),
+            .find(|l| !l.is_empty() && !l.contains("listening on"));
+        let Some(last) = last else {
+            return format!("The engine stopped ({status}) without saying why.");
+        };
+        let said = last.trim_start_matches("pixelago-server:").trim();
+        match said.strip_prefix("error:") {
+            Some(why) => format!("The engine stopped: {}", why.trim().trim_start_matches("CUDA:").trim()),
+            None => format!("The engine stopped unexpectedly. The last line of its log: {said}"),
         }
     }
 
@@ -233,19 +228,31 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pixelago-test-{}", std::process::id()));
         // SAFETY: the only test that touches the environment
         unsafe { std::env::set_var(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }, &dir) };
-        let ends = if cfg!(windows) {
-            r#"cmd /C "echo no models here& exit 3""#
-        } else {
-            "sh -c 'echo no models here; exit 3'"
-        };
-        let mut e = Engine::start(ends).unwrap();
-        let why = loop {
-            if let State::Ended(why) = e.state() {
-                break why;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        assert_eq!(why, "The engine stopped: no models here");
+        // an error it ended with is why; any other last line is told as what it is
+        for (line, told) in [
+            (
+                "pixelago-server: error: no models here",
+                "The engine stopped: no models here",
+            ),
+            (
+                "pixelago-server: job 1: done in 84.58 s",
+                "The engine stopped unexpectedly. The last line of its log: job 1: done in 84.58 s",
+            ),
+        ] {
+            let ends = if cfg!(windows) {
+                format!(r#"cmd /C "echo {line}& exit 3""#)
+            } else {
+                format!("sh -c 'echo {line}; exit 3'")
+            };
+            let mut e = Engine::start(&ends).unwrap();
+            let why = loop {
+                if let State::Ended(why) = e.state() {
+                    break why;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            };
+            assert_eq!(why, told);
+        }
         // the reason the engine wrote as it stopped is said as it is, whatever its log says last
         let says = if cfg!(windows) {
             r#"cmd /C "echo the port is taken> %PIXELAGO_EXIT_REASON%& echo pixelago-server: something else& exit 1""#
